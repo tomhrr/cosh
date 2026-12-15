@@ -501,16 +501,16 @@ fn get_test() {
 fn dotted_set_test() {
     // Basic dotted field specifier test - issue #157
     basic_test("((0 0)) 0.1 asdf set", "(\n    0: (\n        0: 0\n        1: asdf\n    )\n)");
-    
+
     // Test with nested lists - simple case
     basic_test("((a b) (c d)) 0.1 xyz set", "(\n    0: (\n        0: a\n        1: xyz\n    )\n    1: (\n        0: c\n        1: d\n    )\n)");
-    
+
     // Test with 3 levels of nesting
     basic_test("(((a b) (c d)) ((e f) (g h))) 1.0.1 xyz set", "(\n    0: (\n        0: (\n            0: a\n            1: b\n        )\n        1: (\n            0: c\n            1: d\n        )\n    )\n    1: (\n        0: (\n            0: e\n            1: xyz\n        )\n        1: (\n            0: g\n            1: h\n        )\n    )\n)");
-    
+
     // Test first index access
     basic_test("((first second) (third fourth)) 1.0 new_first set", "(\n    0: (\n        0: first\n        1: second\n    )\n    1: (\n        0: new_first\n        1: fourth\n    )\n)");
-    
+
     // Ensure backward compatibility with simple integer indices
     basic_test("(a b c) 1 xyz set", "(\n    0: a\n    1: xyz\n    2: c\n)");
 }
@@ -560,10 +560,24 @@ fn join_test() {
     basic_test_no_rt("('a,b' c d) , join", "\\\"a,b\\\",c,d");
     basic_test_no_rt("(a,b c d) , join", "\\\"a,b\\\",c,d");
     basic_test_no_rt("('a\"b' c d) , join", "\\\"a\\\\\"b\\\",c,d");
-    // Test for the period separator issue - elements without period should not be quoted
+    // Test for the period separator issue - elements without period
+    // should not be quoted.
     basic_test_no_rt("(1 2) . join", "1.2");
-    // Elements containing the separator should still be quoted  
+    // Elements containing the separator should still be quoted.
     basic_test_no_rt("('a.b' c d) . join", "\\\"a.b\\\".c.d");
+}
+
+#[test]
+fn joinr_test() {
+    basic_test("(a b c) , joinr", "a,b,c");
+    basic_test("('a,b' c d) , joinr", "a,b,c,d");
+    basic_test("(a,b c d) , joinr", "a,b,c,d");
+    basic_test("('a\"b' c d) , joinr", "a\\\"b,c,d");
+    // Test for the period separator issue - elements without period
+    // should not be quoted.
+    basic_test("(1 2) . joinr", "1.2");
+    // Elements containing the separator should still be quoted.
+    basic_test("('a.b' c d) . joinr", "a.b.c.d");
 }
 
 #[test]
@@ -810,10 +824,10 @@ fn dotted_set_bounds_test() {
         "((a b)) 1.0 xyz set",
         "1:18: second set argument must fall within list bounds",
     );
-    
+
     // Test out of bounds error with deep nesting
     basic_error_test(
-        "((a b)) 0.2 xyz set", 
+        "((a b)) 0.2 xyz set",
         "1:18: second set argument must fall within list bounds",
     );
 }
@@ -1873,39 +1887,39 @@ fn varm_test() {
 fn var_set_test() {
     // Test basic var! functionality
     basic_test_no_rt("10 v var!; v @", "10");
-    
+
     // Test var! is equivalent to var; !
     basic_test_no_rt("x var; 20 x !; x @", "20");
     basic_test_no_rt("20 x var!; x @", "20");
-    
+
     // Test var! cannot redeclare
     basic_error_test_no_rt(
         "10 v var!; 20 v var!",
         "1:17: variable has already been declared in this scope"
     );
-    
+
     // Test var! works in sub-scopes (like var does)
     basic_test_no_rt("[10 v var!; v @] funcall", "10");
 }
 
 #[test]
 fn varm_set_test() {
-    // Test basic varm! functionality 
+    // Test basic varm! functionality
     basic_test_no_rt("10 v varm!; v @", "10");
-    
+
     // Test varm! is equivalent to varm; !
     basic_test_no_rt("x varm; 20 x !; x @", "20");
     basic_test_no_rt("20 x varm!; x @", "20");
-    
+
     // Test varm! can redeclare
     basic_test_no_rt("10 v varm!; 20 v varm!; v @", "20");
-    
+
     // Test varm! cannot redeclare var!
     basic_error_test_no_rt(
         "10 v var!; 20 v varm!",
         "1:17: variable has already been declared with var in this scope"
     );
-    
+
     // Test varm! scope restriction
     basic_error_test_no_rt(
         "[10 v varm!; 1]",
@@ -2471,10 +2485,10 @@ field4: value4\" \"\\n\" split; rpsl.parsem; shift-all;
 fn rpsl_str_test() {
     // Test that rpsl.str produces correct output when printed
     basic_test("lib/rpsl.ch import; (\"inetnum\" \"192.0.2.0 - 192.0.2.255\") (\"netname\" \"TEST-NET\") (\"descr\" \"Test network\") 3 mlist; rpsl.str; println", "inetnum: 192.0.2.0 - 192.0.2.255\nnetname: TEST-NET\ndescr: Test network");
-    
+
     // Test empty list
     basic_test("lib/rpsl.ch import; () rpsl.str; println", "");
-    
+
     // Test single element
     basic_test("lib/rpsl.ch import; (\"key\" \"value\") 1 mlist; rpsl.str; println", "key: value");
 }
@@ -2483,13 +2497,13 @@ fn rpsl_str_test() {
 fn string_escape_single_quote_test() {
     // Test basic single quote escaping
     basic_test("\\' println", "'");
-    
+
     // Test the specific command from issue #159
     basic_test("\"asdf's\" \\'s m;", ".t");
-    
+
     // Test single quote in regex pattern doesn't match
     basic_test("\"asdf\" \\'s m;", ".f");
-    
+
     // Test multiple escaped single quotes
     basic_test("\\'test\\' println", "'test'");
 }

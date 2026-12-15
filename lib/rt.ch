@@ -858,18 +858,24 @@ dns._nameservers; dns.nameservers var!;
 : joinr
     sep var!;
     gen var!;
-    "" res var!;
-    begin;
-        gen @; shift;
-        dup; is-null; if;
-            drop;
-            res @;
-            leave;
-        else;
-            res @; swap; sep @; ++; swap; ++; res !;
-        then;
-        0 until;
-        ,,
+    gen @; shift;
+    dup; is-null; if;
+        drop;
+        ""
+    else;
+        res var!;
+        begin;
+            gen @; shift;
+            dup; is-null; if;
+                drop;
+                res @;
+                leave;
+            else;
+                res @; sep @; ++; swap; ++; res !;
+            then;
+            0 until;
+    then;
+    ,,
 
 : lr
     pst-index var!;

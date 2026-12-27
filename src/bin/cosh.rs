@@ -95,6 +95,7 @@ fn main() {
     opts.optflag("d", "debug", "show debug information");
     opts.optopt("e", "", "run single expression", "EXPR");
     opts.optopt("o", "", "set output file name for compilation", "NAME");
+    opts.optmulti("l", "libdir", "add extra library path", "PATH");
     opts.parsing_style(ParsingStyle::StopAtFirstFree);
     let matches = match opts.parse(&args[1..]) {
         Ok(m) => m,
@@ -125,7 +126,9 @@ fn main() {
         };
     let rt_chc = format!("{}/rt.chc", libdir);
     let mut libdirs = Vec::new();
-    libdirs.push(libdir);
+    let extra_libdirs = matches.opt_strs("l");
+    libdirs.extend(extra_libdirs);
+    libdirs.push(libdir.to_string());
 
     let debug = matches.opt_present("debug");
     let expr_opt = matches.opt_str("e");

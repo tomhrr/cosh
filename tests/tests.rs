@@ -5,8 +5,9 @@ extern crate tempfile;
 use assert_cmd::Command;
 use std::env;
 use std::fs;
+use std::fs::File;
 use std::io::Write;
-use tempfile::NamedTempFile;
+use tempfile::{NamedTempFile, TempDir};
 
 #[test]
 fn add_file() {
@@ -2790,3 +2791,28 @@ swap; drop; , join; println;
     );
 }
 
+#[test]
+fn libdir_test() {
+    let libdir1 = TempDir::new().unwrap();
+    let libdir1_str = libdir1.into_path().to_str().unwrap().to_string();
+
+    let libfilepath1 = format!("{}/{}", libdir1_str, "f1.ch");
+    let mut libfile1 = File::create(&libfilepath1).unwrap();
+    writeln!(libfile1, ": myfn 1 1 +; ,,").unwrap();
+
+    let mut file1 = NamedTempFile::new().unwrap();
+    writeln!(file1, "f1 import; myfn;").unwrap();
+    let filepath1 = file1.path();
+
+    let mut cmd = Command::cargo_bin("cosh").unwrap();
+    let assert = cmd.arg(filepath1).assert();
+    let output = "1:4: unable to open import path";
+    assert.failure().stderr(output.to_owned() + "\n");
+
+    let mut cmd2 = Command::cargo_bin("cosh").unwrap();
+    let assert2 = cmd2.arg("-l")
+                      .arg(libdir1_str)
+                      .arg(filepath1).assert();
+    let output2 = "2\n";
+    assert2.success().stdout(output2);
+}

@@ -78,10 +78,11 @@ To import and use a library:
     $
 
 Libraries are searched for first within the current directory,
-followed by the compile-time `libdir` directory (which defaults to the
-`lib` directory within the install prefix) with `/cosh` appended to
-it.  The unqualified filename is checked first, followed by
-`{filename}.chc`, then `{filename}.ch`.
+followed by any directories provided by way of the `-l` flag, followed
+by the compile-time `libdir` directory (which defaults to the
+`lib/cosh` directory within the install prefix).  The unqualified
+filename is checked first, followed by `{filename}.chc`, then
+`{filename}.ch`.
 
 To run a script:
 

@@ -107,7 +107,7 @@ pub struct VM {
     /// The UTC timezone.
     utc_tz: chrono_tz::Tz,
     /// The library directories.
-    libdirs: Vec<&'static str>,
+    libdirs: Vec<String>,
     /// Child process details.
     child_processes: IndexMap<u32, String>,
     /// Local nameserver addresses.
@@ -443,7 +443,7 @@ impl VM {
         debug: bool,
         global_functions: Rc<RefCell<HashMap<String, Rc<RefCell<Chunk>>>>>,
         global_vars: Rc<RefCell<HashMap<String, Variable>>>,
-        libdirs: Vec<&'static str>
+        libdirs: Vec<String>
     ) -> VM {
         let mut ltz = "UTC".to_string();
         let ltz_res = iana_time_zone::get_timezone();

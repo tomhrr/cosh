@@ -1,6 +1,6 @@
 prefix=/usr/local
 bindir=$(prefix)/bin
-libdir=$(prefix)/lib
+libdir=$(prefix)/lib/cosh
 INSTALL=install
 UNAME_S := $(shell uname -s)
 ifeq ($(UNAME_S),Darwin)
@@ -41,13 +41,13 @@ test:
 
 install: rt.chc
 	$(INSTALL) -D -m 755 target/release/cosh $(bindir)/cosh
-	$(INSTALL) -D -m 755 rt.chc -t $(libdir)/cosh/
-	$(INSTALL) -D -m 755 rdap.chc -t $(libdir)/cosh/
-	$(INSTALL) -D -m 755 rpkiv.chc -t $(libdir)/cosh/
-	$(INSTALL) -D -m 755 rpsl.chc -t $(libdir)/cosh/
-	$(INSTALL) -D -m 755 ssh-agent.chc -t $(libdir)/cosh/
-	$(INSTALL) -D -m 755 nrtm.chc -t $(libdir)/cosh/
-	$(INSTALL) -D -m 755 getopts.chc -t $(libdir)/cosh/
+	$(INSTALL) -D -m 755 rt.chc -t $(libdir)/
+	$(INSTALL) -D -m 755 rdap.chc -t $(libdir)/
+	$(INSTALL) -D -m 755 rpkiv.chc -t $(libdir)/
+	$(INSTALL) -D -m 755 rpsl.chc -t $(libdir)/
+	$(INSTALL) -D -m 755 ssh-agent.chc -t $(libdir)/
+	$(INSTALL) -D -m 755 nrtm.chc -t $(libdir)/
+	$(INSTALL) -D -m 755 getopts.chc -t $(libdir)/
 
 clean:
 	rm *.chc

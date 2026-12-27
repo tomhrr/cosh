@@ -1,5 +1,12 @@
 Changelog
 
+0.4.3   28 December 2026
+        - Add --version flag.
+        - Set non-zero exit code on error.
+        - Fix fmt error handling problem.
+        - Fix joinr problems.
+        - Update sqlx dependency to work with newer versions of Rust.
+
 0.4.2   18 November 2026
         - Add getopts library.
         - Add standard error print functions (eprint and eprintln).

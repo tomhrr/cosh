@@ -121,9 +121,9 @@ fn main() {
     let libdir =
         match libdir_opt {
             Some(s) => s,
-            None    => "/usr/local/lib"
+            None    => "/usr/local/lib/cosh"
         };
-    let rt_chc = format!("{}/cosh/rt.chc", libdir);
+    let rt_chc = format!("{}/rt.chc", libdir);
     let mut libdirs = Vec::new();
     libdirs.push(libdir);
 

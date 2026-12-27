@@ -124,6 +124,8 @@ fn main() {
             None    => "/usr/local/lib"
         };
     let rt_chc = format!("{}/cosh/rt.chc", libdir);
+    let mut libdirs = Vec::new();
+    libdirs.push(libdir);
 
     let debug = matches.opt_present("debug");
     let expr_opt = matches.opt_str("e");
@@ -151,7 +153,7 @@ fn main() {
             }
             let chunk = Rc::new(RefCell::new(chunk_opt.unwrap()));
             let mut vm = VM::new(true, debug, Rc::new(RefCell::new(HashMap::new())),
-                                 Rc::new(RefCell::new(HashMap::new())), libdir);
+                                 Rc::new(RefCell::new(HashMap::new())), libdirs);
             let mut functions = Vec::new();
             if !matches.opt_present("no-rt") {
                 let mut rtchunk_opt = compiler.deserialise(&rt_chc);
@@ -220,7 +222,7 @@ fn main() {
                 }
             } else {
                 let mut vm = VM::new(true, debug, Rc::new(RefCell::new(HashMap::new())),
-                                     Rc::new(RefCell::new(HashMap::new())), libdir);
+                                     Rc::new(RefCell::new(HashMap::new())), libdirs);
                 let global_functions = Rc::new(RefCell::new(HashMap::new()));
 
                 if !matches.opt_present("no-rt") {
@@ -249,7 +251,7 @@ fn main() {
         let global_functions = Rc::new(RefCell::new(HashMap::new()));
         let global_vars = Rc::new(RefCell::new(HashMap::new()));
         let mut vm = VM::new(true, debug, global_functions.clone(),
-                             global_vars.clone(), libdir);
+                             global_vars.clone(), libdirs);
 
         if !matches.opt_present("no-rt") {
             vm.stack.push(new_string_value("rt".to_string()));
@@ -276,7 +278,7 @@ fn main() {
         let global_functions = Rc::new(RefCell::new(HashMap::new()));
         let global_vars = Rc::new(RefCell::new(HashMap::new()));
         let mut vm = VM::new(true, debug, global_functions.clone(),
-                             global_vars.clone(), libdir);
+                             global_vars.clone(), libdirs);
 
         if !matches.opt_present("no-rt") {
             vm.stack.push(new_string_value("rt".to_string()));

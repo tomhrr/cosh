@@ -106,8 +106,8 @@ pub struct VM {
     local_tz: chrono_tz::Tz,
     /// The UTC timezone.
     utc_tz: chrono_tz::Tz,
-    /// The library directory.
-    libdir: &'static str,
+    /// The library directories.
+    libdirs: Vec<&'static str>,
     /// Child process details.
     child_processes: IndexMap<u32, String>,
     /// Local nameserver addresses.
@@ -443,7 +443,7 @@ impl VM {
         debug: bool,
         global_functions: Rc<RefCell<HashMap<String, Rc<RefCell<Chunk>>>>>,
         global_vars: Rc<RefCell<HashMap<String, Variable>>>,
-        libdir: &'static str
+        libdirs: Vec<&'static str>
     ) -> VM {
         let mut ltz = "UTC".to_string();
         let ltz_res = iana_time_zone::get_timezone();
@@ -485,7 +485,7 @@ impl VM {
             local_tz: chrono_tz::Tz::from_str(&ltz).unwrap(),
             utc_tz: chrono_tz::Tz::from_str("UTC").unwrap(),
             readline: None,
-            libdir,
+            libdirs,
             child_processes: IndexMap::new(),
             dns_servers: dns_servers,
             imported: HashSet::new(),
@@ -747,8 +747,12 @@ impl VM {
                 }
                 let mut path_opt = VM::find_library(".", s);
                 if path_opt.is_none() {
-                    let libdir = format!("{}/{}", self.libdir, "cosh");
-                    path_opt = VM::find_library(&libdir, s);
+                    for libdir in self.libdirs.iter() {
+                        path_opt = VM::find_library(&libdir, s);
+                        if path_opt.is_some() {
+                            break;
+                        }
+                    }
                 }
                 if path_opt.is_none() {
                     self.print_error("unable to open import path");
@@ -777,7 +781,7 @@ impl VM {
                                 let mut bufread: Box<dyn BufRead> = Box::new(BufReader::new(file));
                                 let mut vm =
                                     VM::new(true, false, Rc::new(RefCell::new(HashMap::new())),
-                                            Rc::new(RefCell::new(HashMap::new())), self.libdir);
+                                            Rc::new(RefCell::new(HashMap::new())), self.libdirs.clone());
                                 let chunk_opt = vm.interpret(&mut bufread, &path);
                                 match chunk_opt {
                                     Some(chunk) => {

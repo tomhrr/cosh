@@ -2816,3 +2816,28 @@ fn libdir_test() {
     let output2 = "2\n";
     assert2.success().stdout(output2);
 }
+
+#[test]
+fn bytecode_args_test() {
+    let mut file1 = NamedTempFile::new().unwrap();
+    writeln!(file1, "1 +; println").unwrap();
+    let filepath1 = file1.path();
+
+    let file2 = NamedTempFile::new().unwrap();
+    let filepath2 = file2.path();
+
+    let mut cmd = Command::cargo_bin("cosh").unwrap();
+    let assert = cmd.arg("-c")
+                    .arg("-o")
+                    .arg(filepath2)
+                    .arg(filepath1)
+                    .assert();
+    assert.success();
+
+    let mut cmd2 = Command::cargo_bin("cosh").unwrap();
+    let assert2 = cmd2.arg("--bytecode")
+                      .arg(filepath2)
+                      .arg("2")
+                      .assert();
+    assert2.success().stdout("3\n");
+}

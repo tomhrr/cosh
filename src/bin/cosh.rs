@@ -172,6 +172,9 @@ fn main() {
             if !functions.is_empty() {
                 vm.call_stack_chunks.push((functions[0].clone(), 0));
             }
+            for arg in &matches.free[1..] {
+                vm.stack.push(new_string_value(arg.to_string()));
+            }
             vm.run(chunk);
         } else {
             let file_res = fs::File::open(path);

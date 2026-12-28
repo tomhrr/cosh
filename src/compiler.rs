@@ -512,9 +512,11 @@ impl<'a> Scanner<'a> {
          * bracket of an anonymous function, or EOF. */
         let mut is_explicit_word = false;
         let mut is_implicit_word = false;
-        if result_index > 1 && (result[result_index - 1] as char) == ';' {
-            is_explicit_word = true;
-            result_index -= 1;
+        if !is_string || string_delimiter == '{' {
+            if result_index > 1 && (result[result_index - 1] as char) == ';' {
+                is_explicit_word = true;
+                result_index -= 1;
+            }
         }
         if (buffer[0] as char) == '\n'
             || self.next_is_eof

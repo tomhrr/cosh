@@ -2841,3 +2841,8 @@ fn bytecode_args_test() {
                       .assert();
     assert2.success().stdout("3\n");
 }
+
+#[test]
+fn semicolon_parse_test() {
+    basic_test("'asdf;' println", "asdf;");
+}

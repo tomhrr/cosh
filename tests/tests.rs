@@ -1236,13 +1236,13 @@ fn len_test() {
     basic_test("(1 2 3) len;", "3");
     basic_test("s(1 2 3) len;", "3");
     basic_test("h(1 2 3 4) len;", "2");
-    basic_test("10 range; len;", "10");
+    basic_test("10 range; count;", "10");
 
     basic_test("\"\" empty;", ".t");
     basic_test("(1 2 3) empty;", ".f");
     basic_test("s() empty;", ".t");
     basic_test("h(1 2 3 4) empty;", ".f");
-    basic_test("10 range; empty;", ".f");
+    basic_test("10 range; count; 0 =", ".f");
 }
 
 #[test]
@@ -1324,23 +1324,23 @@ fn bitwise_tests() {
 
 #[test]
 fn stdout_stderr_tests() {
-    basic_test("{./test-misc/test.sh}; len; 25 =", ".t");
+    basic_test("{./test-misc/test.sh}; count; 25 =", ".t");
 
-    basic_test("{./test-misc/test.sh}/o; len; 25 =", ".t");
+    basic_test("{./test-misc/test.sh}/o; count; 25 =", ".t");
     basic_test("{./test-misc/test.sh}/o; [output m] all", ".t");
     basic_test("{./test-misc/test.sh}/o; [error m; not] all", ".t");
 
-    basic_test("{./test-misc/test.sh}/e; len; 25 =", ".t");
+    basic_test("{./test-misc/test.sh}/e; count; 25 =", ".t");
     basic_test("{./test-misc/test.sh}/e; [output m; not] all", ".t");
     basic_test("{./test-misc/test.sh}/e; [error m] all", ".t");
 
-    basic_test("{./test-misc/test.sh}/oe; len; 50 =", ".t");
-    basic_test("{./test-misc/test.sh}/oe; [output m] grep; len", "25");
-    basic_test("{./test-misc/test.sh}/oe; [error m] grep; len", "25");
+    basic_test("{./test-misc/test.sh}/oe; count; 50 =", ".t");
+    basic_test("{./test-misc/test.sh}/oe; [output m] grep; count", "25");
+    basic_test("{./test-misc/test.sh}/oe; [error m] grep; count", "25");
 
-    basic_test("{./test-misc/test.sh}/c; [0 get; 1 =] grep; len", "25");
-    basic_test("{./test-misc/test.sh}/c; [0 get; 2 =] grep; len", "25");
-    basic_test("{./test-misc/test.sh}/c; len;", "50");
+    basic_test("{./test-misc/test.sh}/c; [0 get; 1 =] grep; count", "25");
+    basic_test("{./test-misc/test.sh}/c; [0 get; 2 =] grep; count", "25");
+    basic_test("{./test-misc/test.sh}/c; count;", "50");
     basic_test("{./test-misc/test.sh}/c; [0 get; 1 =] grep; [1 get] map; [output m] all", ".t");
     basic_test("{./test-misc/test.sh}/c; [0 get; 2 =] grep; [1 get] map; [error  m] all", ".t");
 }
@@ -1501,11 +1501,11 @@ fn after_test() {
 #[test]
 fn newline_command_test() {
     basic_test(
-        "{./test-misc/newline.sh}; len",
+        "{./test-misc/newline.sh}; count",
         "2"
     );
     basic_test(
-        "{./test-misc/newline.sh}/e; len",
+        "{./test-misc/newline.sh}/e; count",
         "2"
     );
 }
@@ -1646,7 +1646,7 @@ fn reify_test() {
 
 #[test]
 fn get_clone_test() {
-    basic_test("5 range; v var; v !; v @@; len; v @@; len; +", "10");
+    basic_test("5 range; v var; v !; v @@; count; v @@; count; +", "10");
 }
 
 #[test]
@@ -1678,7 +1678,7 @@ fn dir_open_error() {
 
 #[test]
 fn ipset_clone() {
-    basic_test("103.0.0.0/8 ips; dup; clone; ++; len;", "2");
+    basic_test("103.0.0.0/8 ips; dup; clone; ++; count;", "2");
 }
 
 #[test]
@@ -1743,17 +1743,17 @@ fn shift_all_test() {
 fn to_dir_test() {
     basic_test(
         "
-tempdir; td var; td !; file touch; file td @; cp; td @; ls; len;
+tempdir; td var; td !; file touch; file td @; cp; td @; ls; count;
 td @; ls; rm for; td @; rmdir; file rm;
 ", "1");
     basic_test(
         "
-tempdir; td var; td !; file touch; file td @; mv; td @; ls; len;
+tempdir; td var; td !; file touch; file td @; mv; td @; ls; count;
 td @; ls; rm for; td @; rmdir;
 ", "1");
     basic_test(
         "
-tempdir; td var; td !; file touch; file td @; link; td @; ls; len;
+tempdir; td var; td !; file touch; file td @; link; td @; ls; count;
 td @; ls; rm for; td @; rmdir; file rm;
 ", "1");
 }
@@ -1765,7 +1765,7 @@ fn space_escape_test() {
 mydir var; cwd; mydir !;
 tempdir; td var; td !; td @; cd;
 my\\ dir mkdir; my\\ dir cd; .. cd; my\\ dir/qwer touch;
-'my dir' ls; len; td @; cd; my\\ dir/qwer rm; . ls; rmdir for;
+'my dir' ls; count; td @; cd; my\\ dir/qwer rm; . ls; rmdir for;
 mydir @; cd;
 td @; rmdir;
 ", "1");
@@ -2345,36 +2345,36 @@ fn lrhr_test() {
 
 #[test]
 fn redirect_test() {
-    basic_test("redtest rmf; 'ls >redtest' exec; drop; redtest f<; len; 0 >; redtest rmf", ".t");
-    basic_test("redtest rmf; 'ls > redtest' exec; drop; redtest f<; len; 0 >; redtest rmf", ".t");
+    basic_test("redtest rmf; 'ls >redtest' exec; drop; redtest f<; count; 0 >; redtest rmf", ".t");
+    basic_test("redtest rmf; 'ls > redtest' exec; drop; redtest f<; count; 0 >; redtest rmf", ".t");
 
-    basic_test("redtest rmf; 'ls notexists 2>redtest' exec; drop; redtest f<; len; 0 >; redtest rmf", ".t");
-    basic_test("redtest rmf; 'ls notexists 2> redtest' exec; drop; redtest f<; len; 0 >; redtest rmf", ".t");
+    basic_test("redtest rmf; 'ls notexists 2>redtest' exec; drop; redtest f<; count; 0 >; redtest rmf", ".t");
+    basic_test("redtest rmf; 'ls notexists 2> redtest' exec; drop; redtest f<; count; 0 >; redtest rmf", ".t");
 
-    basic_test("redtest rmf; 'ls 2>redtest 1>/dev/null' exec; drop; redtest f<; len; 0 =; redtest rmf", ".t");
-    basic_test("redtest rmf; 'ls 2> redtest 1>/dev/null' exec; drop; redtest f<; len; 0 =; redtest rmf", ".t");
+    basic_test("redtest rmf; 'ls 2>redtest 1>/dev/null' exec; drop; redtest f<; count; 0 =; redtest rmf", ".t");
+    basic_test("redtest rmf; 'ls 2> redtest 1>/dev/null' exec; drop; redtest f<; count; 0 =; redtest rmf", ".t");
 
-    basic_test("redtest rmf; 'ls notexists 1>redtest 2>/dev/null' exec; drop; redtest f<; len; 0 =; redtest rmf", ".t");
-    basic_test("redtest rmf; 'ls notexists 1> redtest 2>/dev/null' exec; drop; redtest f<; len; 0 =; redtest rmf", ".t");
+    basic_test("redtest rmf; 'ls notexists 1>redtest 2>/dev/null' exec; drop; redtest f<; count; 0 =; redtest rmf", ".t");
+    basic_test("redtest rmf; 'ls notexists 1> redtest 2>/dev/null' exec; drop; redtest f<; count; 0 =; redtest rmf", ".t");
 
-    basic_test("redtest rmf; 'ls 2>redtest 1>&2' exec; drop; redtest f<; len; 0 >; redtest rmf", ".t");
-    basic_test("redtest rmf; 'ls 1>redtest 2>&1' exec; drop; redtest f<; len; 0 >; redtest rmf", ".t");
-    basic_test("redtest rmf; 'ls notexists 2>redtest 1>&2' exec; drop; redtest f<; len; 0 >; redtest rmf", ".t");
-    basic_test("redtest rmf; 'ls notexists 1>redtest 2>&1' exec; drop; redtest f<; len; 0 >; redtest rmf", ".t");
+    basic_test("redtest rmf; 'ls 2>redtest 1>&2' exec; drop; redtest f<; count; 0 >; redtest rmf", ".t");
+    basic_test("redtest rmf; 'ls 1>redtest 2>&1' exec; drop; redtest f<; count; 0 >; redtest rmf", ".t");
+    basic_test("redtest rmf; 'ls notexists 2>redtest 1>&2' exec; drop; redtest f<; count; 0 >; redtest rmf", ".t");
+    basic_test("redtest rmf; 'ls notexists 1>redtest 2>&1' exec; drop; redtest f<; count; 0 >; redtest rmf", ".t");
 }
 
 #[test]
 fn append_redirect_test() {
     // Test stdout append redirection with >>.
     // Create a file, append to it, then check the results.
-    basic_test("'test\\n' append_test f>; 'ls -l >>append_test' exec; drop; append_test f<; len; . ls; len; 2 +; =; append_test rmf", ".t");
-    basic_test("'test\\n' append_test f>; 'ls -l >> append_test' exec; drop; append_test f<; len; . ls; len; 2 +; =; append_test rmf", ".t");
-    basic_test("'test\\n' append_test f>; 'ls -l 1>>append_test' exec; drop; append_test f<; len; . ls; len; 2 +; =; append_test rmf", ".t");
-    basic_test("'test\\n' append_test f>; 'ls -l 1>> append_test' exec; drop; append_test f<; len; . ls; len; 2 +; =; append_test rmf", ".t");
+    basic_test("'test\\n' append_test f>; 'ls -l >>append_test' exec; drop; append_test f<; count; . ls; count; 2 +; =; append_test rmf", ".t");
+    basic_test("'test\\n' append_test f>; 'ls -l >> append_test' exec; drop; append_test f<; count; . ls; count; 2 +; =; append_test rmf", ".t");
+    basic_test("'test\\n' append_test f>; 'ls -l 1>>append_test' exec; drop; append_test f<; count; . ls; count; 2 +; =; append_test rmf", ".t");
+    basic_test("'test\\n' append_test f>; 'ls -l 1>> append_test' exec; drop; append_test f<; count; . ls; count; 2 +; =; append_test rmf", ".t");
 
     // Test stderr append redirection with 2>>.
-    basic_test("'test\\n' append_test f>; 'ls notexists 2>>append_test' exec; drop; append_test f<; len; 2 =; append_test rmf", ".t");
-    basic_test("'test\\n' append_test f>; 'ls notexists 2>> append_test' exec; drop; append_test f<; len; 2 =; append_test rmf", ".t");
+    basic_test("'test\\n' append_test f>; 'ls notexists 2>>append_test' exec; drop; append_test f<; count; 2 =; append_test rmf", ".t");
+    basic_test("'test\\n' append_test f>; 'ls notexists 2>> append_test' exec; drop; append_test f<; count; 2 =; append_test rmf", ".t");
 }
 
 #[test]

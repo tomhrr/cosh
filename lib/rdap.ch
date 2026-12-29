@@ -116,7 +116,7 @@
     entarg var; entarg !;
     service var; service !;
     service @; 1 get;
-    [ - swap; ++; "$" ++; entarg @; uc; swap; m ] grep; len; 0 >;
+    [ - swap; ++; "$" ++; entarg @; uc; swap; m ] grep; count; 0 >;
     ,,
 
 : rdap.entity

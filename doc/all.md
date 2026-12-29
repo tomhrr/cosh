@@ -369,9 +369,12 @@ than lists, sets, and hashes will be displayed using this syntax.
 `shift`, `take`, and `take-all` also work in the same way on lists and
 sets.  In general, any built-in form that works on a list will also
 work on a generator, and if it operates as a transformation, then its
-result will also be a generator.  `is-shiftable` is an additional type
-predicate that returns a boolean indicating whether `shift` can be
-called on the argument.
+result will also be a generator.  For the sake of consistency, these
+forms will consume elements from non-generator input in the same way
+as for generator input, too.
+
+`is-shiftable` is an additional type predicate that returns a boolean
+indicating whether `shift` can be called on the argument.
 
 There is also a general reification function named `r`, which will
 convert any generators in the argument value into lists, recursively,
@@ -653,15 +656,12 @@ handle quoting of values, though.  `joinr` joins a list of strings
 together using a delimiter string, also without handling quoting of
 values.
 
-`len` returns the length of a string.  This function also works for
-sets, hashes, strings, and generators.
+`len` returns the length of a string, list, hash, or set.  The
+equivalent function for a generator is `count`, which exhausts the
+generator as a side effect.
 
-`empty` returns a boolean indicating whether the length of the string
-is zero.  This function also works for sets, hashes, strings, and
-generators.  (In the case of a generator, it will exhaust the generator
-even though that's not strictly necessary for determining whether the
-generator is empty, because having it shift a single element from the
-generator each time it is called could be confusing.)
+`empty` returns a boolean indicating whether the length of the string,
+list, hash, or set is zero.
 
 `mlist` takes an integer argument, removes that number of elements
 from the stack, and returns a list containing those elements.

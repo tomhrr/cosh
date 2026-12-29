@@ -353,6 +353,12 @@ dns._nameservers; dns.nameservers var!;
         fn @; funcall;
         .f until; ,,
 
+: count
+    dup; is-shiftable; not; if;
+        "first count argument must be shiftable" error;
+    then;
+    0 [drop; 1 +] foldl; ,,
+
 : chomp "\n$" "" s; ,,
 
 : sum 0 + foldl; ,,

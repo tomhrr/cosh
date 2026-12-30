@@ -1,16 +1,18 @@
 # RPKI validator functions.
 
-: rpkiv._gsd
+: _rpkiv.gsd
     rpkiv state get-storage-dir; / ++;
     ,,
 
 : rpkiv.init
+    cwd; cwd var!;
+
     dup; tals get; tals var; tals !;
     dup; type get; type var; type !;
     dup; name get; name var; name !;
          exec get; exec var; exec !;
 
-    rpkiv._gsd; name @; ++; dup; mkdir;
+    _rpkiv.gsd; name @; ++; dup; mkdir;
     state-dir var; state-dir !;
 
     state-dir @; /tals ++; dup; mkdir; tals-dir var; tals-dir !;
@@ -20,28 +22,45 @@
     state-dir @; /output ++; mkdir;
     type @; state-dir @; /type ++; f>;
     exec @; state-dir @; /rpki-validator ++; link;
+
+    name @; rpkiv.cd;
+    type @; rpki-client =; if;
+        {./rpki-validator -V}/oe; shift; chomp;
+        .*?\s+ '' s;
+        1 mlist; version f>;
+    else; type @; fort =; if;
+        {./rpki-validator --version}/oe; shift; chomp;
+        .*?\s+ '' s; "[a-zA-Z]*" '' s; \.$ '' s;
+        1 mlist; version f>;
+    else; type @; routinator =; if;
+        {./rpki-validator --version}/oe; shift; chomp;
+        .*?\s+ '' s;
+        1 mlist; version f>;
+    then; then; then;
+
+    cwd @; cd;
     ,,
 
 : rpkiv.instances
-    rpkiv._gsd; gsd var; gsd !;
+    _rpkiv.gsd; gsd var; gsd !;
     gsd @; ls; is-dir grep; [gsd @; '' s] map;
     ,,
 
 : rpkiv.type
-    rpkiv._gsd; swap; ++; /type ++; f<; shift; chomp;
+    _rpkiv.gsd; swap; ++; /type ++; f<; shift; chomp;
     ,,
 
 : rpkiv.clear
-    rpkiv._gsd; swap; ++; rmrf;
+    _rpkiv.gsd; swap; ++; rmrf;
     ,,
 
 : rpkiv.cd
-    rpkiv._gsd; swap; ++; cd;
+    _rpkiv.gsd; swap; ++; cd;
     ,,
 
 : _rpkiv.run.rpki-client
     cwd; cwd var; cwd !;
-    rpkiv._gsd; swap; ++; cd;
+    _rpkiv.gsd; swap; ++; cd;
     tals ls; [-t{} fmt] map; ' ' join;
 
     "./rpki-validator {} -d ./cache -c ./output -j" fmtq; '"/g' '' s;
@@ -49,7 +68,9 @@
     r; dup; clone;
     [0 get; 1 =] grep; [1 get] map; last-stdout f>;
     [0 get; 2 =] grep; [1 get] map; last-stderr f>;
-    output/json f<; from-json; dup; aspas exists; if;
+
+    output/json f<; from-json;
+    dup; dup; aspas exists; if;
         aspas get;
         [providers [. join] providers hr] map;
         [(customer_asid providers) get; , join; \n ++] map;
@@ -57,38 +78,95 @@
     else;
         drop;
     then;
+    roas get;
+    [(asn prefix maxLength ta expires) get; , join; \n ++] map;
+    output/roas f>;
 
     cwd @; cd;
     ,,
 
 : _rpkiv.run.routinator
     cwd; cwd var; cwd !;
-    rpkiv._gsd; swap; ++; cd;
+    _rpkiv.gsd; swap; ++; cd;
 
-    "./rpki-validator --no-rir-tals --extra-tals-dir ./tals -r ./cache vrps -o output/csv"
+    .f enable-aspa var!;
+    ./version f<; shift; . split; va var!;
+    va @; 0 get; 0 =; if;
+        va @; 1 get; 13 >=; if;
+            va @; 1 get; 16 <; if;
+                .t enable-aspa !;
+            then;
+        then;
+    then;
+    "" extra var!;
+    enable-aspa @; if;
+        "--enable-aspa" extra !;
+    then;
+
+    extra @; "./rpki-validator --no-rir-tals --extra-tals-dir ./tals -r ./cache {} vrps -o output/json -f json"
     cmd/c;
     r; dup; clone;
     [0 get; 1 =] grep; [1 get] map; last-stdout f>;
     [0 get; 2 =] grep; [1 get] map; last-stderr f>;
+
+    output/json f<; from-json;
+    dup; dup; aspas exists; if;
+        aspas get;
+        [providers [[AS '' s] map; . join] providers hr] map;
+        [(customer providers) get; , join; ^AS '' s; \n ++] map;
+        output/aspas f>;
+    else;
+        drop;
+    then;
+    roas get;
+    [(asn prefix maxLength ta) get; , join; ^AS '' s; \n ++] map;
+    output/roas f>;
+
     cwd @; cd;
     ,,
 
 : _rpkiv.run.fort
     cwd; cwd var; cwd !;
-    rpkiv._gsd; swap; ++; cd;
+    _rpkiv.gsd; swap; ++; cd;
 
-    "./rpki-validator --tal=./tals --local-repository=./cache --mode=standalone --daemon=false --validation-log.enabled=true --validation-log.output=console --output.roa=output/csv --output.format=csv"
+    .f has-aspa var!;
+    ./version f<; shift; . split; va var!;
+    va @; 0 get; 1 >=; if;
+        va @; 1 get; 7 >=; if;
+            .t has-aspa !;
+        then;
+    then;
+    "" extra var!;
+    has-aspa @; if;
+        "--output.aspa=output/aspas" extra !;
+    then;
+
+    extra @; "./rpki-validator --tal=./tals --local-repository=./cache --mode=standalone --daemon=false --validation-log.enabled=true --validation-log.output=console --output.roa=output/roas {} --output.format=csv" fmt;
     cmd/c;
     r; dup; clone;
     [0 get; 1 =] grep; [1 get] map; last-stdout f>;
     [0 get; 2 =] grep; [1 get] map; last-stderr f>;
+
+    output/roas f<;
+    dup; shift; drop;
+    [^AS '' s] map;
+    output/roas2 f>;
+    output/roas2 output/roas mv;
+
+    output/aspas is-file; if;
+        output/aspas f<; from-json; aspa get; each;
+        [shift-all; . join; , swap; ++; ++; \n ++] map;
+        output/aspas2 f>;
+        output/aspas2 output/aspas mv;
+    then;
+
     cwd @; cd;
     ,,
 
 : rpkiv.run
     name var; name !;
     cwd; cwd var; cwd !;
-    rpkiv._gsd; name @; ++; /type ++; f<; shift; chomp;
+    _rpkiv.gsd; name @; ++; /type ++; f<; shift; chomp;
     dup; rpki-client =; if;
         drop;
         cwd @; cd;
@@ -106,16 +184,15 @@
     ,,
 
 : rpkiv.last-stdout
-    rpkiv._gsd; swap; ++; /last-stdout ++; f<;
+    _rpkiv.gsd; swap; ++; /last-stdout ++; f<;
     ,,
 
 : rpkiv.last-stderr
-    rpkiv._gsd; swap; ++; /last-stderr ++; f<;
+    _rpkiv.gsd; swap; ++; /last-stderr ++; f<;
     ,,
 
 : rpkiv.vrps-raw
-    rpkiv._gsd; swap; ++; /output/csv ++; f<;
-    dup; shift; drop;
+    _rpkiv.gsd; swap; ++; /output/roas ++; f<;
     [chomp; , split] map;
     ,,
 
@@ -141,7 +218,7 @@
     ,,
 
 : _rpkiv.aspas-raw
-    rpkiv._gsd; swap; ++; /output/aspas ++;
+    _rpkiv.gsd; swap; ++; /output/aspas ++;
     dup; is-file; not; if;
         "RPKI validator does not support ASPAs" error;
     then;
@@ -356,7 +433,7 @@
 : rpkiv.file-raw
     cwd; cwd var; cwd !;
     name var; name !;
-    rpkiv._gsd; name @; ++; cd;
+    _rpkiv.gsd; name @; ++; cd;
     type f<; shift; chomp; rpki-client =; not; if;
         "rpkiv.file-raw only available for rpki-client" error;
     then;
@@ -414,7 +491,7 @@
     cwd; cwd var; cwd !;
     name var; name !;
     files var; files !;
-    rpkiv._gsd; name @; ++; rsv var; rsv !;
+    _rpkiv.gsd; name @; ++; rsv var; rsv !;
     rsv @; cd;
     type f<; shift; chomp; rpki-client =; not; if;
         "rpkiv.files only available for rpki-client" error;

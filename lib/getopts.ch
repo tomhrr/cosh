@@ -1,6 +1,6 @@
 # Command line option parser.
 
-: getopts._usage-text
+: _getopts.usage-text
     options var!;
 
     options @@;
@@ -26,7 +26,7 @@
 
 : usage
     eprintln;
-    getopts._usage-text;
+    _getopts.usage-text;
     eprintln;
     10 exit;
     ,,

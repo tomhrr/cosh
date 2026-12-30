@@ -56,11 +56,11 @@ h(afrinic h(host whois.afrinic.net
   tc      h(host irr.bgp.net.br
             port 43
             type irrd))
-nrtm._servers var; nrtm._servers !;
+_nrtm.servers var; _nrtm.servers !;
 
-: nrtm.servers nrtm._servers @; clone; ,,
+: nrtm.servers _nrtm.servers @; clone; ,,
 
-: nrtm._sources-ripe
+: _nrtm.sources-ripe
     chomp map;
     [^% m; not] grep;
     ["" =; not] grep;
@@ -77,7 +77,7 @@ nrtm._servers var; nrtm._servers !;
        available status @; X =; not;)] map;
     ,,
 
-: nrtm._sources-irrd
+: _nrtm.sources-irrd
     chomp map;
     [^% m; not] grep;
     ["" =; not] grep;
@@ -96,7 +96,7 @@ nrtm._servers var; nrtm._servers !;
     ,,
 
 : nrtm.sources
-    nrtm._servers @; swap; get; dup; is-null; if;
+    _nrtm.servers @; swap; get; dup; is-null; if;
         "invalid NRTM server name" error;
     else;
     r; (host port type) get; shift-all;
@@ -110,13 +110,13 @@ nrtm._servers var; nrtm._servers !;
     then;
     server @; port @; nc;
     is-irrd @; if;
-        nrtm._sources-irrd;
+        _nrtm.sources-irrd;
     else;
-        nrtm._sources-ripe;
+        _nrtm.sources-ripe;
     then;
     ,,
 
-:~ nrtm._query-gen 1 1
+:~ _nrtm.query-gen 1 1
     drop;
     gen var!;
     begin;
@@ -146,7 +146,7 @@ nrtm._servers var; nrtm._servers !;
     ,,
 
 : nrtm.query
-    nrtm._servers @; swap; get; dup; is-null; if;
+    _nrtm.servers @; swap; get; dup; is-null; if;
         "invalid NRTM server name" error;
     else;
     r; (host port type) get; shift-all;
@@ -161,7 +161,7 @@ nrtm._servers var; nrtm._servers !;
     prelude @; pop; chomp;
     "START Version: \d+ .+? \d+-\d+$" m; if;
         gen @;
-        nrtm._query-gen;
+        _nrtm.query-gen;
     else;
         prelude @; [^% m] first;
         dup; is-null; if;

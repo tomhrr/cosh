@@ -104,12 +104,12 @@ h(afrinic whois.afrinic.net
   reach   rr.telstraglobal.net
   ripe    whois.ripe.net
   tc      irr.bgp.net.br)
-rpsl._servers var; rpsl._servers !;
+_rpsl.servers var; _rpsl.servers !;
 
-: rpsl.servers rpsl._servers @; clone; ,,
+: rpsl.servers _rpsl.servers @; clone; ,,
 
 : rpsl.query-raw
-    dup; rpsl._servers @; swap; get; dup; is-null; if;
+    dup; _rpsl.servers @; swap; get; dup; is-null; if;
         drop;
     else;
         swap;

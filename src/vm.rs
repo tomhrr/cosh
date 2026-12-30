@@ -1411,8 +1411,13 @@ impl VM {
                             if self.debug {
                                 eprintln!("  > Got integer from stack: {}", *n1);
                             }
-                            *n1 += n;
-                            done = true;
+                            match n1.checked_add(n) {
+                                Some(n3) => {
+                                    *n1 = n3;
+                                    done = true;
+                                }
+                                _ => {}
+                            }
                         } else {
                             if self.debug {
                                 eprintln!("  > Did not find integer on stack");
@@ -1467,8 +1472,13 @@ impl VM {
                             if self.debug {
                                 eprintln!("  > Got integer from stack: {}", *n1);
                             }
-                            *n1 -= n;
-                            done = true;
+                            match n1.checked_sub(n) {
+                                Some(n3) => {
+                                    *n1 = n3;
+                                    done = true;
+                                }
+                                _ => {}
+                            }
                         } else {
                             if self.debug {
                                 eprintln!("  > Did not find integer on stack");
@@ -1523,8 +1533,13 @@ impl VM {
                             if self.debug {
                                 eprintln!("  > Got integer from stack: {}", *n1);
                             }
-                            *n1 *= n;
-                            done = true;
+                            match n1.checked_mul(n) {
+                                Some(n3) => {
+                                    *n1 = n3;
+                                    done = true;
+                                }
+                                _ => {}
+                            }
                         } else {
                             if self.debug {
                                 eprintln!("  > Did not find integer on stack");
@@ -1579,8 +1594,13 @@ impl VM {
                             if self.debug {
                                 eprintln!("  > Got integer from stack: {}", *n1);
                             }
-                            *n1 /= n;
-                            done = true;
+                            match n1.checked_div(n) {
+                                Some(n3) => {
+                                    *n1 = n3;
+                                    done = true;
+                                }
+                                _ => {}
+                            }
                         } else {
                             if self.debug {
                                 eprintln!("  > Did not find integer on stack");

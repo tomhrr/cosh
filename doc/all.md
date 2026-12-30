@@ -178,9 +178,6 @@ null value:
 `is-callable` returns a boolean indicating whether the argument can be
 called like a function.
 
-The primitive types have value semantics, whereas the composite types
-have reference semantics.  Memory is handled via reference counting.
-
 #### Functions
 
 All `string`s are quoted by default.  The semicolon character will
@@ -376,9 +373,46 @@ as for generator input, too.
 `is-shiftable` is an additional type predicate that returns a boolean
 indicating whether `shift` can be called on the argument.
 
-There is also a general reification function named `r`, which will
-convert any generators in the argument value into lists, recursively,
-while leaving other values unchanged.
+#### Values and References
+
+The primitive types have value semantics, whereas composite types and
+generators have reference semantics.  Memory is handled via reference
+counting.
+
+As in Forth, `dup` produces a shallow copy of its argument:
+
+    $ (a b) dup; 1 take; swap; 1 take;
+    (
+	0: a
+    )
+    (
+	0: b
+    )
+
+`clone` can be used to produce a deep copy of its argument:
+
+    $ (a b) dup; clone; 1 take; swap; 1 take;
+    (
+	0: a
+    )
+    (
+	0: b
+    )
+
+`clone` does not duplicate the input in the same way as `dup`, since
+in many instances only the cloned result is needed.
+
+For converting generators into lists, there is a general reification
+function named `r`.  This works recursively, as well as leaving
+non-generators in the input unaffected.
+
+`@@` works in the same way as `@`, except that it also `clone`s the
+variable's value.  This is a common pattern where a variable has
+reference semantics but needs to be used multiple times.
+
+There are certain types for which `clone` is unable to produce a
+deep copy, such as generators over network responses.  In these cases,
+`clone` is effectively a no-op.
 
 #### Error handling
 
@@ -1563,18 +1597,6 @@ standalone scripts.
 ### Miscellaneous
 
 Comments can be added by prefixing the comment line with `#`.
-
-The `clone` form can be used to get a deep copy of certain types of
-values: lists, hashes, sets, and the generators returned by the
-`keys`, `values`, and `each` calls.  For all other value types,
-`clone` has the same effect as `dup`: this is fine in most cases, but
-it's important to be aware that `shift` on a shallow copy of a
-generator affects the original generator value as well.
-
-`@@` works in the same way as `@`, except that it also `clone`s the
-variable's value.  In conjunction with reification (via `r`), this can
-be useful when there's a need to generate, store, and refer to a value
-repeatedly, and generation of that value is time-consuming.
 
 On starting the shell for interactive use or when running a script,
 the `cosh.conf` file in the current user's configuration directory

@@ -2846,3 +2846,16 @@ fn bytecode_args_test() {
 fn semicolon_parse_test() {
     basic_test("'asdf;' println", "asdf;");
 }
+
+#[test]
+fn anon_fn_comment_test() {
+    basic_test(
+        "[
+    # Test comment.
+    1 1 +;
+] funcall;
+println;
+        ",
+        "2"
+    );
+}

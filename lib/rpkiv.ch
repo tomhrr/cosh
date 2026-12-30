@@ -179,7 +179,7 @@
         [0 get; asn @; =] grep;
         [2 get; pfl @; >=] grep;
         [1 get; ip.len; pfl @; <=] grep;
-        len; 0 >; if;
+        count; 0 >; if;
             valid
         else;
             invalid
@@ -353,7 +353,7 @@
         "rpkiv.file-raw only available for rpki-client" error;
     then;
     tals ls; [-t{} fmt] map; ' ' join;
-    {./rpki-client {} -d ./cache -f {} -j}/o;
+    {./rpki-validator {} -d ./cache -f {} -j}/o;
     from-json;
     ,,
 

@@ -1,3 +1,4 @@
+extern crate colored;
 extern crate cosh;
 extern crate ctrlc;
 extern crate dirs;
@@ -21,7 +22,7 @@ use std::sync::atomic::Ordering;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use cpu_time::ProcessTime;
-use getopts::Options;
+use getopts::{Options, ParsingStyle};
 use regex::Regex;
 use rustyline::config::OutputStreamType;
 use rustyline::error::ReadlineError;
@@ -29,11 +30,12 @@ use rustyline::{
     At, Cmd, CompletionType, Config, EditMode, Editor, KeyPress, Movement, Word,
 };
 
-
 use cosh::chunk::{Chunk, new_string_value};
 use cosh::compiler::Compiler;
 use cosh::vm::VM;
 use cosh::rl::{RLHelper, ShellCompleter};
+
+const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 fn print_usage(program: &str, opts: Options) {
     let brief = format!("Usage: {} [options] [file] [args]", program);
@@ -75,17 +77,12 @@ fn import_cosh_conf(vm: &mut VM, global_functions: Rc<RefCell<HashMap<String, Rc
 
 fn main() {
     let args: Vec<String> = env::args().collect();
-    let mut program = args[0].clone();
-    let mut program_done = false;
-    let md_opt = fs::metadata(&program);
-    if let Ok(md) = md_opt {
-        if md.is_file() {
-            program_done = true;
-        }
-    }
-    if !program_done {
-        program = format!("/proc/{}/exe", std::process::id());
-    }
+    let program = args[0].clone();
+    /* There used to be logic here to determine whether the program
+     * name was a filename.  If it wasn't, this would use a
+     * formulation like /proc/$pid/exe instead.  It's not clear why
+     * this was needed compared with just using whatever has been
+     * provided as the program name. */
 
     let mut opts = Options::new();
     opts.optflag("h", "help", "print this help menu");
@@ -94,9 +91,12 @@ fn main() {
     opts.optflag("", "disassemble", "disassemble from bytecode");
     opts.optflag("", "no-rt", "run without loading runtime");
     opts.optflag("", "no-cosh-conf", "run without loading cosh.conf");
+    opts.optflag("", "version", "print version");
     opts.optflag("d", "debug", "show debug information");
     opts.optopt("e", "", "run single expression", "EXPR");
     opts.optopt("o", "", "set output file name for compilation", "NAME");
+    opts.optmulti("l", "libdir", "add extra library path", "PATH");
+    opts.parsing_style(ParsingStyle::StopAtFirstFree);
     let matches = match opts.parse(&args[1..]) {
         Ok(m) => m,
         Err(f) => {
@@ -104,6 +104,10 @@ fn main() {
             std::process::exit(1);
         }
     };
+    if matches.opt_present("version") {
+        println!("cosh {}", VERSION);
+        return;
+    }
     if matches.opt_present("h") {
         print_usage(&program, opts);
         return;
@@ -118,9 +122,13 @@ fn main() {
     let libdir =
         match libdir_opt {
             Some(s) => s,
-            None    => "/usr/local/lib"
+            None    => "/usr/local/lib/cosh"
         };
-    let rt_chc = format!("{}/cosh/rt.chc", libdir);
+    let rt_chc = format!("{}/rt.chc", libdir);
+    let mut libdirs = Vec::new();
+    let extra_libdirs = matches.opt_strs("l");
+    libdirs.extend(extra_libdirs);
+    libdirs.push(libdir.to_string());
 
     let debug = matches.opt_present("debug");
     let expr_opt = matches.opt_str("e");
@@ -148,7 +156,7 @@ fn main() {
             }
             let chunk = Rc::new(RefCell::new(chunk_opt.unwrap()));
             let mut vm = VM::new(true, debug, Rc::new(RefCell::new(HashMap::new())),
-                                 Rc::new(RefCell::new(HashMap::new())), libdir);
+                                 Rc::new(RefCell::new(HashMap::new())), libdirs);
             let mut functions = Vec::new();
             if !matches.opt_present("no-rt") {
                 let mut rtchunk_opt = compiler.deserialise(&rt_chc);
@@ -163,6 +171,9 @@ fn main() {
             }
             if !functions.is_empty() {
                 vm.call_stack_chunks.push((functions[0].clone(), 0));
+            }
+            for arg in &matches.free[1..] {
+                vm.stack.push(new_string_value(arg.to_string()));
             }
             vm.run(chunk);
         } else {
@@ -208,11 +219,16 @@ fn main() {
                     }
                     if !res {
                         eprintln!("unable to write to path {}: {}", output_path, err_str);
+                        std::process::exit(1);
                     }
+                } else {
+                    /* An error will have been printed by
+                     * compile(...). */
+                    std::process::exit(1);
                 }
             } else {
                 let mut vm = VM::new(true, debug, Rc::new(RefCell::new(HashMap::new())),
-                                     Rc::new(RefCell::new(HashMap::new())), libdir);
+                                     Rc::new(RefCell::new(HashMap::new())), libdirs);
                 let global_functions = Rc::new(RefCell::new(HashMap::new()));
 
                 if !matches.opt_present("no-rt") {
@@ -230,6 +246,9 @@ fn main() {
                 }
 
                 vm.interpret(&mut bufread, "(main)");
+                if vm.error_count > 0 {
+                    std::process::exit(1);
+                }
             }
         }
     } else if !expr_opt.is_none() {
@@ -238,7 +257,7 @@ fn main() {
         let global_functions = Rc::new(RefCell::new(HashMap::new()));
         let global_vars = Rc::new(RefCell::new(HashMap::new()));
         let mut vm = VM::new(true, debug, global_functions.clone(),
-                             global_vars.clone(), libdir);
+                             global_vars.clone(), libdirs);
 
         if !matches.opt_present("no-rt") {
             vm.stack.push(new_string_value("rt".to_string()));
@@ -257,12 +276,15 @@ fn main() {
         }
         let mut bufread: Box<dyn BufRead> = Box::new(Cursor::new(expr.into_bytes()));
         vm.interpret(&mut bufread, "(main)");
+        if vm.error_count > 0 {
+            std::process::exit(1);
+        }
     } else {
         /* A path has not been provided, so start the shell. */
         let global_functions = Rc::new(RefCell::new(HashMap::new()));
         let global_vars = Rc::new(RefCell::new(HashMap::new()));
         let mut vm = VM::new(true, debug, global_functions.clone(),
-                             global_vars.clone(), libdir);
+                             global_vars.clone(), libdirs);
 
         if !matches.opt_present("no-rt") {
             vm.stack.push(new_string_value("rt".to_string()));
@@ -350,8 +372,8 @@ fn main() {
                     last_known_cwd.clone()
                 }
             };
-            let prompt = format!("{}$ ", cwd_str);
 
+            let prompt = vm.get_prompt(&cwd_str);
             let readline_res = rl_rr.borrow_mut().readline(&prompt);
             match readline_res {
                 Ok(mut line) => {

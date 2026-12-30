@@ -108,7 +108,7 @@ lazy_static! {
 }
 
 impl<'a> Scanner<'a> {
-    pub fn new(fh: &mut Box<dyn BufRead>, interactive_mode: bool) -> Scanner {
+    pub fn new(fh: &mut Box<dyn BufRead>, interactive_mode: bool) -> Scanner<'_> {
         Scanner {
             fh,
             line_number: 1,
@@ -189,9 +189,10 @@ impl<'a> Scanner<'a> {
     /// accordingly.  The next non-whitespace character will be set as
     /// the lookahead character.  Returns a boolean indicating whether
     /// EOF was not hit.
-    pub fn skip_whitespace(&mut self) -> bool {
+    pub fn skip_whitespace(&mut self) -> (bool, bool) {
         let mut buffer = [0; 1];
         let mut eof = false;
+        let mut hit_newline = false;
 
         loop {
             if self.has_lookahead {
@@ -213,12 +214,13 @@ impl<'a> Scanner<'a> {
                 });
             }
             if eof {
-                return false;
+                return (false, hit_newline);
             }
             match buffer[0] as char {
                 '\n' => {
                     self.line_number += 1;
                     self.column_number = 1;
+                    hit_newline = true;
                 }
                 ' ' => {
                     self.column_number += 1;
@@ -230,7 +232,7 @@ impl<'a> Scanner<'a> {
                     self.has_lookahead = true;
                     self.lookahead = buffer[0] as u8;
                     self.column_number -= 1;
-                    return true;
+                    return (true, hit_newline);
                 }
             }
         }
@@ -243,7 +245,7 @@ impl<'a> Scanner<'a> {
 
     /// Scans the BufRead for the next token, and returns it.
     pub fn scan(&mut self) -> Token {
-        let at_start_of_line = self.column_number == 1;
+        let mut at_start_of_line = self.column_number == 1;
 
         if self.next_is_eof {
             self.next_is_eof = false;
@@ -270,9 +272,12 @@ impl<'a> Scanner<'a> {
         /* Skip whitespace, and deal with the first character of the
          * token. */
 
-        let res = self.skip_whitespace();
+        let (res, hit_newline) = self.skip_whitespace();
         if !res {
             return self.get_token(TokenType::Eof);
+        }
+        if hit_newline {
+            at_start_of_line = true;
         }
 
         buffer[0] = self.lookahead;
@@ -476,7 +481,7 @@ impl<'a> Scanner<'a> {
             /* Allow for the execution character ';' to occur after
              * whitespace. */
             if done && (buffer[0] as char) != '\n' {
-                let res = self.skip_whitespace();
+                let (res, _) = self.skip_whitespace();
                 if res && self.lookahead == b';' {
                     self.column_number += 1;
                     result[result_index] = self.lookahead;
@@ -512,9 +517,11 @@ impl<'a> Scanner<'a> {
          * bracket of an anonymous function, or EOF. */
         let mut is_explicit_word = false;
         let mut is_implicit_word = false;
-        if result_index > 1 && (result[result_index - 1] as char) == ';' {
-            is_explicit_word = true;
-            result_index -= 1;
+        if !is_string || string_delimiter == '{' {
+            if result_index > 1 && (result[result_index - 1] as char) == ';' {
+                is_explicit_word = true;
+                result_index -= 1;
+            }
         }
         if (buffer[0] as char) == '\n'
             || self.next_is_eof

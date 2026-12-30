@@ -1,5 +1,7 @@
 # Common functions and variables.
 
+dns._nameservers; dns.nameservers var!;
+
 : and if; if; .t else; .f then; else; drop; .f then; ,,
 : or if; drop; .t else; if; .t else; .f then; then; ,,
 : not if; .f else; .t then; ,,
@@ -351,6 +353,12 @@
         fn @; funcall;
         .f until; ,,
 
+: count
+    dup; is-shiftable; not; if;
+        "first count argument must be shiftable" error;
+    then;
+    0 [drop; 1 +] foldl; ,,
+
 : chomp "\n$" "" s; ,,
 
 : sum 0 + foldl; ,,
@@ -361,6 +369,10 @@
     lsts @; shift; current var!;
     begin;
         current @;
+        dup; is-null; if;
+            drop;
+            leave;
+        then;
         shift;
         dup; is-null; if;
             drop;
@@ -852,18 +864,24 @@
 : joinr
     sep var!;
     gen var!;
-    "" res var!;
-    begin;
-        gen @; shift;
-        dup; is-null; if;
-            drop;
-            res @;
-            leave;
-        else;
-            res @; swap; sep @; ++; swap; ++; res !;
-        then;
-        0 until;
-        ,,
+    gen @; shift;
+    dup; is-null; if;
+        drop;
+        ""
+    else;
+        res var!;
+        begin;
+            gen @; shift;
+            dup; is-null; if;
+                drop;
+                res @;
+                leave;
+            else;
+                res @; sep @; ++; swap; ++; res !;
+            then;
+            0 until;
+    then;
+    ,,
 
 : lr
     pst-index var!;

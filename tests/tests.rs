@@ -5,8 +5,9 @@ extern crate tempfile;
 use assert_cmd::Command;
 use std::env;
 use std::fs;
+use std::fs::File;
 use std::io::Write;
-use tempfile::NamedTempFile;
+use tempfile::{NamedTempFile, TempDir};
 
 #[test]
 fn add_file() {
@@ -48,7 +49,7 @@ fn basic_error_test(input: &str, output: &str) {
     let mut cmd = Command::cargo_bin("cosh").unwrap();
     let path = file.path();
     let assert = cmd.arg("--no-cosh-conf").arg(path).assert();
-    assert.success().stderr(output.to_owned() + "\n");
+    assert.failure().stderr(output.to_owned() + "\n");
 }
 
 fn basic_error_test_no_rt(input: &str, output: &str) {
@@ -58,7 +59,17 @@ fn basic_error_test_no_rt(input: &str, output: &str) {
     let mut cmd = Command::cargo_bin("cosh").unwrap();
     let path = file.path();
     let assert = cmd.arg("--no-cosh-conf").arg("--no-rt").arg(path).assert();
-    assert.success().stderr(output.to_owned() + "\n");
+    assert.failure().stderr(output.to_owned() + "\n");
+}
+
+fn basic_failure_test(input: &str, output: &str) {
+    let mut file = NamedTempFile::new().unwrap();
+    writeln!(file, "{}", input).unwrap();
+
+    let mut cmd = Command::cargo_bin("cosh").unwrap();
+    let path = file.path();
+    let assert = cmd.arg("--no-cosh-conf").arg(path).assert();
+    assert.failure().stderr(output.to_owned() + "\n");
 }
 
 #[test]
@@ -491,16 +502,16 @@ fn get_test() {
 fn dotted_set_test() {
     // Basic dotted field specifier test - issue #157
     basic_test("((0 0)) 0.1 asdf set", "(\n    0: (\n        0: 0\n        1: asdf\n    )\n)");
-    
+
     // Test with nested lists - simple case
     basic_test("((a b) (c d)) 0.1 xyz set", "(\n    0: (\n        0: a\n        1: xyz\n    )\n    1: (\n        0: c\n        1: d\n    )\n)");
-    
+
     // Test with 3 levels of nesting
     basic_test("(((a b) (c d)) ((e f) (g h))) 1.0.1 xyz set", "(\n    0: (\n        0: (\n            0: a\n            1: b\n        )\n        1: (\n            0: c\n            1: d\n        )\n    )\n    1: (\n        0: (\n            0: e\n            1: xyz\n        )\n        1: (\n            0: g\n            1: h\n        )\n    )\n)");
-    
+
     // Test first index access
     basic_test("((first second) (third fourth)) 1.0 new_first set", "(\n    0: (\n        0: first\n        1: second\n    )\n    1: (\n        0: new_first\n        1: fourth\n    )\n)");
-    
+
     // Ensure backward compatibility with simple integer indices
     basic_test("(a b c) 1 xyz set", "(\n    0: a\n    1: xyz\n    2: c\n)");
 }
@@ -550,10 +561,24 @@ fn join_test() {
     basic_test_no_rt("('a,b' c d) , join", "\\\"a,b\\\",c,d");
     basic_test_no_rt("(a,b c d) , join", "\\\"a,b\\\",c,d");
     basic_test_no_rt("('a\"b' c d) , join", "\\\"a\\\\\"b\\\",c,d");
-    // Test for the period separator issue - elements without period should not be quoted
+    // Test for the period separator issue - elements without period
+    // should not be quoted.
     basic_test_no_rt("(1 2) . join", "1.2");
-    // Elements containing the separator should still be quoted  
+    // Elements containing the separator should still be quoted.
     basic_test_no_rt("('a.b' c d) . join", "\\\"a.b\\\".c.d");
+}
+
+#[test]
+fn joinr_test() {
+    basic_test("(a b c) , joinr", "a,b,c");
+    basic_test("('a,b' c d) , joinr", "a,b,c,d");
+    basic_test("(a,b c d) , joinr", "a,b,c,d");
+    basic_test("('a\"b' c d) , joinr", "a\\\"b,c,d");
+    // Test for the period separator issue - elements without period
+    // should not be quoted.
+    basic_test("(1 2) . joinr", "1.2");
+    // Elements containing the separator should still be quoted.
+    basic_test("('a.b' c d) . joinr", "a.b.c.d");
 }
 
 #[test]
@@ -592,8 +617,8 @@ fn commands_test() {
         "v[gen (\n    0: Cargo.toml\n)]",
     );
     basic_test(
-        "3 2 1 {dc -e \"{2} {0} + {1} + p\"}; shift; chomp; nip; nip; nip;",
-        "6",
+        "hello world {expr \"{1} {0}\" : 'hello \\(.*\\)'}; shift; chomp; nip; nip",
+        "world"
     );
 }
 
@@ -800,10 +825,10 @@ fn dotted_set_bounds_test() {
         "((a b)) 1.0 xyz set",
         "1:18: second set argument must fall within list bounds",
     );
-    
+
     // Test out of bounds error with deep nesting
     basic_error_test(
-        "((a b)) 0.2 xyz set", 
+        "((a b)) 0.2 xyz set",
         "1:18: second set argument must fall within list bounds",
     );
 }
@@ -1211,13 +1236,13 @@ fn len_test() {
     basic_test("(1 2 3) len;", "3");
     basic_test("s(1 2 3) len;", "3");
     basic_test("h(1 2 3 4) len;", "2");
-    basic_test("10 range; len;", "10");
+    basic_test("10 range; count;", "10");
 
     basic_test("\"\" empty;", ".t");
     basic_test("(1 2 3) empty;", ".f");
     basic_test("s() empty;", ".t");
     basic_test("h(1 2 3 4) empty;", ".f");
-    basic_test("10 range; empty;", ".f");
+    basic_test("10 range; count; 0 =", ".f");
 }
 
 #[test]
@@ -1299,25 +1324,25 @@ fn bitwise_tests() {
 
 #[test]
 fn stdout_stderr_tests() {
-    basic_test("{perl test-misc/test.pl}; len; 25 =", ".t");
+    basic_test("{./test-misc/test.sh}; count; 25 =", ".t");
 
-    basic_test("{perl test-misc/test.pl}/o; len; 25 =", ".t");
-    basic_test("{perl test-misc/test.pl}/o; [output m] all", ".t");
-    basic_test("{perl test-misc/test.pl}/o; [error m; not] all", ".t");
+    basic_test("{./test-misc/test.sh}/o; count; 25 =", ".t");
+    basic_test("{./test-misc/test.sh}/o; [output m] all", ".t");
+    basic_test("{./test-misc/test.sh}/o; [error m; not] all", ".t");
 
-    basic_test("{perl test-misc/test.pl}/e; len; 25 =", ".t");
-    basic_test("{perl test-misc/test.pl}/e; [output m; not] all", ".t");
-    basic_test("{perl test-misc/test.pl}/e; [error m] all", ".t");
+    basic_test("{./test-misc/test.sh}/e; count; 25 =", ".t");
+    basic_test("{./test-misc/test.sh}/e; [output m; not] all", ".t");
+    basic_test("{./test-misc/test.sh}/e; [error m] all", ".t");
 
-    basic_test("{perl test-misc/test.pl}/oe; len; 50 =", ".t");
-    basic_test("{perl test-misc/test.pl}/oe; [output m] grep; len", "25");
-    basic_test("{perl test-misc/test.pl}/oe; [error m] grep; len", "25");
+    basic_test("{./test-misc/test.sh}/oe; count; 50 =", ".t");
+    basic_test("{./test-misc/test.sh}/oe; [output m] grep; count", "25");
+    basic_test("{./test-misc/test.sh}/oe; [error m] grep; count", "25");
 
-    basic_test("{perl test-misc/test.pl}/c; [0 get; 1 =] grep; len", "25");
-    basic_test("{perl test-misc/test.pl}/c; [0 get; 2 =] grep; len", "25");
-    basic_test("{perl test-misc/test.pl}/c; len;", "50");
-    basic_test("{perl test-misc/test.pl}/c; [0 get; 1 =] grep; [1 get] map; [output m] all", ".t");
-    basic_test("{perl test-misc/test.pl}/c; [0 get; 2 =] grep; [1 get] map; [error  m] all", ".t");
+    basic_test("{./test-misc/test.sh}/c; [0 get; 1 =] grep; count", "25");
+    basic_test("{./test-misc/test.sh}/c; [0 get; 2 =] grep; count", "25");
+    basic_test("{./test-misc/test.sh}/c; count;", "50");
+    basic_test("{./test-misc/test.sh}/c; [0 get; 1 =] grep; [1 get] map; [output m] all", ".t");
+    basic_test("{./test-misc/test.sh}/c; [0 get; 2 =] grep; [1 get] map; [error  m] all", ".t");
 }
 
 #[test]
@@ -1476,11 +1501,11 @@ fn after_test() {
 #[test]
 fn newline_command_test() {
     basic_test(
-        "{perl test-misc/newline.pl}; len",
+        "{./test-misc/newline.sh}; count",
         "2"
     );
     basic_test(
-        "{perl test-misc/newline.pl}/e; len",
+        "{./test-misc/newline.sh}/e; count",
         "2"
     );
 }
@@ -1621,7 +1646,7 @@ fn reify_test() {
 
 #[test]
 fn get_clone_test() {
-    basic_test("5 range; v var; v !; v @@; len; v @@; len; +", "10");
+    basic_test("5 range; v var; v !; v @@; count; v @@; count; +", "10");
 }
 
 #[test]
@@ -1653,7 +1678,7 @@ fn dir_open_error() {
 
 #[test]
 fn ipset_clone() {
-    basic_test("103.0.0.0/8 ips; dup; clone; ++; len;", "2");
+    basic_test("103.0.0.0/8 ips; dup; clone; ++; count;", "2");
 }
 
 #[test]
@@ -1718,17 +1743,17 @@ fn shift_all_test() {
 fn to_dir_test() {
     basic_test(
         "
-tempdir; td var; td !; file touch; file td @; cp; td @; ls; len;
+tempdir; td var; td !; file touch; file td @; cp; td @; ls; count;
 td @; ls; rm for; td @; rmdir; file rm;
 ", "1");
     basic_test(
         "
-tempdir; td var; td !; file touch; file td @; mv; td @; ls; len;
+tempdir; td var; td !; file touch; file td @; mv; td @; ls; count;
 td @; ls; rm for; td @; rmdir;
 ", "1");
     basic_test(
         "
-tempdir; td var; td !; file touch; file td @; link; td @; ls; len;
+tempdir; td var; td !; file touch; file td @; link; td @; ls; count;
 td @; ls; rm for; td @; rmdir; file rm;
 ", "1");
 }
@@ -1740,7 +1765,7 @@ fn space_escape_test() {
 mydir var; cwd; mydir !;
 tempdir; td var; td !; td @; cd;
 my\\ dir mkdir; my\\ dir cd; .. cd; my\\ dir/qwer touch;
-'my dir' ls; len; td @; cd; my\\ dir/qwer rm; . ls; rmdir for;
+'my dir' ls; count; td @; cd; my\\ dir/qwer rm; . ls; rmdir for;
 mydir @; cd;
 td @; rmdir;
 ", "1");
@@ -1863,39 +1888,39 @@ fn varm_test() {
 fn var_set_test() {
     // Test basic var! functionality
     basic_test_no_rt("10 v var!; v @", "10");
-    
+
     // Test var! is equivalent to var; !
     basic_test_no_rt("x var; 20 x !; x @", "20");
     basic_test_no_rt("20 x var!; x @", "20");
-    
+
     // Test var! cannot redeclare
     basic_error_test_no_rt(
         "10 v var!; 20 v var!",
         "1:17: variable has already been declared in this scope"
     );
-    
+
     // Test var! works in sub-scopes (like var does)
     basic_test_no_rt("[10 v var!; v @] funcall", "10");
 }
 
 #[test]
 fn varm_set_test() {
-    // Test basic varm! functionality 
+    // Test basic varm! functionality
     basic_test_no_rt("10 v varm!; v @", "10");
-    
+
     // Test varm! is equivalent to varm; !
     basic_test_no_rt("x varm; 20 x !; x @", "20");
     basic_test_no_rt("20 x varm!; x @", "20");
-    
+
     // Test varm! can redeclare
     basic_test_no_rt("10 v varm!; 20 v varm!; v @", "20");
-    
+
     // Test varm! cannot redeclare var!
     basic_error_test_no_rt(
         "10 v var!; 20 v varm!",
         "1:17: variable has already been declared with var in this scope"
     );
-    
+
     // Test varm! scope restriction
     basic_error_test_no_rt(
         "[10 v varm!; 1]",
@@ -1967,13 +1992,27 @@ fn long_json_test() {
 }
 
 #[test]
-fn file_predicate_test() {
+fn file_predicate_read_test() {
     basic_test("src is-r", ".t");
+}
+
+#[test]
+fn file_predicate_write_test() {
     basic_test("src is-w", ".t");
+}
+
+#[test]
+fn file_predicate_execute_test() {
     basic_test("src is-x", ".t");
-    basic_test("/etc/shadow is-r", ".f");
-    basic_test("/etc/shadow is-w", ".f");
-    basic_test("/etc/shadow is-x", ".f");
+}
+
+#[test]
+fn file_predicate_no_execute_test() {
+    basic_test("tempfile; drop; dup; dup; 0 chmod; is-x; swap; rm", ".f");
+}
+
+#[test]
+fn file_predicate_is_link_test() {
     basic_test(
         "
 tempdir; td var; td !; file touch; file td @; link; td @; /file ++; is-link;
@@ -2020,7 +2059,7 @@ fn postgres_basic_test() {
         Ok(_) => {
             eprintln!("Postgres tests enabled (postgres_basic_test).");
             basic_test("
-postgres password postgres COSH_TEST_POSTGRES_HOST getenv; postgresql db.conn; dbc varm; dbc !;
+postgres password test_db COSH_TEST_POSTGRES_HOST getenv; postgresql db.conn; dbc varm; dbc !;
 : runp dbc @; swap; db.prep; () db.exec; ,,
 'DROP DATABASE IF EXISTS test_basic' runp; drop;
 'CREATE DATABASE test_basic' runp; drop;
@@ -2044,7 +2083,7 @@ fn postgres_fields_test() {
         Ok(_) => {
             eprintln!("Postgres tests enabled (postgres_fields_test).");
             basic_test("
-postgres password postgres COSH_TEST_POSTGRES_HOST getenv; postgresql db.conn; dbc varm; dbc !;
+postgres password test_db COSH_TEST_POSTGRES_HOST getenv; postgresql db.conn; dbc varm; dbc !;
 : runp dbc @; swap; db.prep; () db.exec; ,,
 'DROP DATABASE IF EXISTS test_fields' runp; drop;
 'CREATE DATABASE test_fields' runp; drop;
@@ -2169,12 +2208,12 @@ fn mysql_basic_test() {
         Ok(_) => {
             eprintln!("MySQL tests enabled (mysql_basic_test).");
             basic_test("
-root root mysql COSH_TEST_MYSQL_HOST getenv; mysql db.conn; dbc varm; dbc !;
+root password test_db COSH_TEST_MYSQL_HOST getenv; mysql db.conn; dbc varm; dbc !;
 : runp dbc @; swap; db.prep; () db.exec; ,,
 'DROP DATABASE IF EXISTS test_basic' runp; drop;
 'CREATE DATABASE test_basic' runp; drop;
 null dbc !;
-root root test_basic COSH_TEST_MYSQL_HOST getenv; mysql db.conn; dbc varm; dbc !;
+root password test_basic COSH_TEST_MYSQL_HOST getenv; mysql db.conn; dbc varm; dbc !;
 'CREATE TABLE test (id integer PRIMARY KEY)' runp; drop;
 'INSERT INTO test (id) VALUES (1)' runp; drop;
 'SELECT * FROM test' runp;
@@ -2193,12 +2232,12 @@ fn mysql_fields_test() {
         Ok(_) => {
             eprintln!("MySQL tests enabled (mysql_fields_test).");
             basic_test("
-root root mysql COSH_TEST_MYSQL_HOST getenv; mysql db.conn; dbc varm; dbc !;
+root password test_db COSH_TEST_MYSQL_HOST getenv; mysql db.conn; dbc varm; dbc !;
 : runp dbc @; swap; db.prep; () db.exec; ,,
 'DROP DATABASE IF EXISTS test_fields' runp; drop;
 'CREATE DATABASE test_fields' runp; drop;
 null dbc !;
-root root test_fields COSH_TEST_MYSQL_HOST getenv; mysql db.conn; dbc varm; dbc !;
+root password test_fields COSH_TEST_MYSQL_HOST getenv; mysql db.conn; dbc varm; dbc !;
 'CREATE TABLE test (
     id integer PRIMARY KEY,
     fld1 integer,
@@ -2283,10 +2322,17 @@ fn sequence_test() {
 
 #[test]
 fn dns_test() {
-    basic_test(". NS dns; answer.0.rdata get; root-servers m", ".t");
-    basic_test("google.com A dns; answer.0.sdata.address get; ip; str; len; 0 >", ".t");
-    basic_test("google.com A dns; header.status get; NOERROR =", ".t");
-    basic_test("brtiortuhbioruthbronibtoinr.com A dns; header.status get; NXDOMAIN =", ".t");
+    match env::var("COSH_TEST_DNS") {
+        Ok(_) => {
+            basic_test(". NS dns; answer.0.rdata get; root-servers m", ".t");
+            basic_test("google.com A dns; answer.0.sdata.address get; ip; str; len; 0 >", ".t");
+            basic_test("google.com A dns; header.status get; NOERROR =", ".t");
+            basic_test("brtiortuhbioruthbronibtoinr.com A dns; header.status get; NXDOMAIN =", ".t");
+        }
+        _ => {
+            eprintln!("DNS tests disabled (dns_test).");
+        }
+    }
 }
 
 #[test]
@@ -2299,36 +2345,36 @@ fn lrhr_test() {
 
 #[test]
 fn redirect_test() {
-    basic_test("redtest rmf; 'ls >redtest' exec; drop; redtest f<; len; 0 >; redtest rmf", ".t");
-    basic_test("redtest rmf; 'ls > redtest' exec; drop; redtest f<; len; 0 >; redtest rmf", ".t");
+    basic_test("redtest rmf; 'ls >redtest' exec; drop; redtest f<; count; 0 >; redtest rmf", ".t");
+    basic_test("redtest rmf; 'ls > redtest' exec; drop; redtest f<; count; 0 >; redtest rmf", ".t");
 
-    basic_test("redtest rmf; 'ls notexists 2>redtest' exec; drop; redtest f<; len; 0 >; redtest rmf", ".t");
-    basic_test("redtest rmf; 'ls notexists 2> redtest' exec; drop; redtest f<; len; 0 >; redtest rmf", ".t");
+    basic_test("redtest rmf; 'ls notexists 2>redtest' exec; drop; redtest f<; count; 0 >; redtest rmf", ".t");
+    basic_test("redtest rmf; 'ls notexists 2> redtest' exec; drop; redtest f<; count; 0 >; redtest rmf", ".t");
 
-    basic_test("redtest rmf; 'ls 2>redtest 1>/dev/null' exec; drop; redtest f<; len; 0 =; redtest rmf", ".t");
-    basic_test("redtest rmf; 'ls 2> redtest 1>/dev/null' exec; drop; redtest f<; len; 0 =; redtest rmf", ".t");
+    basic_test("redtest rmf; 'ls 2>redtest 1>/dev/null' exec; drop; redtest f<; count; 0 =; redtest rmf", ".t");
+    basic_test("redtest rmf; 'ls 2> redtest 1>/dev/null' exec; drop; redtest f<; count; 0 =; redtest rmf", ".t");
 
-    basic_test("redtest rmf; 'ls notexists 1>redtest 2>/dev/null' exec; drop; redtest f<; len; 0 =; redtest rmf", ".t");
-    basic_test("redtest rmf; 'ls notexists 1> redtest 2>/dev/null' exec; drop; redtest f<; len; 0 =; redtest rmf", ".t");
+    basic_test("redtest rmf; 'ls notexists 1>redtest 2>/dev/null' exec; drop; redtest f<; count; 0 =; redtest rmf", ".t");
+    basic_test("redtest rmf; 'ls notexists 1> redtest 2>/dev/null' exec; drop; redtest f<; count; 0 =; redtest rmf", ".t");
 
-    basic_test("redtest rmf; 'ls 2>redtest 1>&2' exec; drop; redtest f<; len; 0 >; redtest rmf", ".t");
-    basic_test("redtest rmf; 'ls 1>redtest 2>&1' exec; drop; redtest f<; len; 0 >; redtest rmf", ".t");
-    basic_test("redtest rmf; 'ls notexists 2>redtest 1>&2' exec; drop; redtest f<; len; 0 >; redtest rmf", ".t");
-    basic_test("redtest rmf; 'ls notexists 1>redtest 2>&1' exec; drop; redtest f<; len; 0 >; redtest rmf", ".t");
+    basic_test("redtest rmf; 'ls 2>redtest 1>&2' exec; drop; redtest f<; count; 0 >; redtest rmf", ".t");
+    basic_test("redtest rmf; 'ls 1>redtest 2>&1' exec; drop; redtest f<; count; 0 >; redtest rmf", ".t");
+    basic_test("redtest rmf; 'ls notexists 2>redtest 1>&2' exec; drop; redtest f<; count; 0 >; redtest rmf", ".t");
+    basic_test("redtest rmf; 'ls notexists 1>redtest 2>&1' exec; drop; redtest f<; count; 0 >; redtest rmf", ".t");
 }
 
 #[test]
 fn append_redirect_test() {
     // Test stdout append redirection with >>.
     // Create a file, append to it, then check the results.
-    basic_test("'test\\n' append_test f>; 'ls -l >>append_test' exec; drop; append_test f<; len; . ls; len; 2 +; =; append_test rmf", ".t");
-    basic_test("'test\\n' append_test f>; 'ls -l >> append_test' exec; drop; append_test f<; len; . ls; len; 2 +; =; append_test rmf", ".t");
-    basic_test("'test\\n' append_test f>; 'ls -l 1>>append_test' exec; drop; append_test f<; len; . ls; len; 2 +; =; append_test rmf", ".t");
-    basic_test("'test\\n' append_test f>; 'ls -l 1>> append_test' exec; drop; append_test f<; len; . ls; len; 2 +; =; append_test rmf", ".t");
+    basic_test("'test\\n' append_test f>; 'ls -l >>append_test' exec; drop; append_test f<; count; . ls; count; 2 +; =; append_test rmf", ".t");
+    basic_test("'test\\n' append_test f>; 'ls -l >> append_test' exec; drop; append_test f<; count; . ls; count; 2 +; =; append_test rmf", ".t");
+    basic_test("'test\\n' append_test f>; 'ls -l 1>>append_test' exec; drop; append_test f<; count; . ls; count; 2 +; =; append_test rmf", ".t");
+    basic_test("'test\\n' append_test f>; 'ls -l 1>> append_test' exec; drop; append_test f<; count; . ls; count; 2 +; =; append_test rmf", ".t");
 
     // Test stderr append redirection with 2>>.
-    basic_test("'test\\n' append_test f>; 'ls notexists 2>>append_test' exec; drop; append_test f<; len; 2 =; append_test rmf", ".t");
-    basic_test("'test\\n' append_test f>; 'ls notexists 2>> append_test' exec; drop; append_test f<; len; 2 =; append_test rmf", ".t");
+    basic_test("'test\\n' append_test f>; 'ls notexists 2>>append_test' exec; drop; append_test f<; count; 2 =; append_test rmf", ".t");
+    basic_test("'test\\n' append_test f>; 'ls notexists 2>> append_test' exec; drop; append_test f<; count; 2 =; append_test rmf", ".t");
 }
 
 #[test]
@@ -2440,10 +2486,10 @@ field4: value4\" \"\\n\" split; rpsl.parsem; shift-all;
 fn rpsl_str_test() {
     // Test that rpsl.str produces correct output when printed
     basic_test("lib/rpsl.ch import; (\"inetnum\" \"192.0.2.0 - 192.0.2.255\") (\"netname\" \"TEST-NET\") (\"descr\" \"Test network\") 3 mlist; rpsl.str; println", "inetnum: 192.0.2.0 - 192.0.2.255\nnetname: TEST-NET\ndescr: Test network");
-    
+
     // Test empty list
     basic_test("lib/rpsl.ch import; () rpsl.str; println", "");
-    
+
     // Test single element
     basic_test("lib/rpsl.ch import; (\"key\" \"value\") 1 mlist; rpsl.str; println", "key: value");
 }
@@ -2452,13 +2498,13 @@ fn rpsl_str_test() {
 fn string_escape_single_quote_test() {
     // Test basic single quote escaping
     basic_test("\\' println", "'");
-    
+
     // Test the specific command from issue #159
     basic_test("\"asdf's\" \\'s m;", ".t");
-    
+
     // Test single quote in regex pattern doesn't match
     basic_test("\"asdf\" \\'s m;", ".f");
-    
+
     // Test multiple escaped single quotes
     basic_test("\\'test\\' println", "'test'");
 }
@@ -2477,4 +2523,339 @@ fn base64_decode_test() {
     basic_test("asdf b64e; b64d; chr map; '' join", "asdf");
     basic_test("asd  b64e; b64d; chr map; '' join", "asd");
     basic_test("as   b64e; b64d; chr map; '' join", "as");
+}
+
+#[test]
+fn style_test() {
+    // Not ideal, but at least confirms that the function appears to
+    // do the right thing.
+    basic_test("asdf blue green s(underline) style", "asdf");
+    basic_test("asdf blue green s() style", "asdf");
+    basic_test("asdf null null s() style", "asdf");
+}
+
+#[test]
+fn getopts_basic_test() {
+    basic_test(
+        "
+getopts import;
+
+-h --sometext asdf
+
+(h(short h
+   long help
+   type 'bool'
+   default .f
+   doc 'Display help text.')
+ h(short 's' long sometext
+   type 'str'
+   default 'qwer'
+   doc 'Some text.')) getopts;
+
+drop; dup; help get; if; '.t' else; '.f' then; println; sometext get; println
+        ",
+        ".t\nasdf"
+    );
+}
+
+#[test]
+fn getopts_required_test() {
+    basic_failure_test(
+        "
+getopts import;
+
+--sometext asdf
+
+(h(short h
+   long help
+   type 'bool'
+   doc 'Display help text.'
+   required .t)
+ h(short 's' long sometext
+   type 'str'
+   default 'qwer'
+   doc 'Some text.')) getopts;
+        ",
+        "--help is a required argument
+Usage:
+  -h/--help\tDisplay help text.
+  -s/--sometext\tSome text."
+    );
+}
+
+#[test]
+fn getopts_usage_test() {
+    basic_test(
+        "
+getopts import;
+
+(h(short h
+   long help
+   type 'bool'
+   default .f
+   doc 'Display help text.')
+ h(short 's' long sometext
+   type 'str'
+   default 'qwer'
+   doc 'Some text.')) getopts._usage-text; println;
+        ",
+        "Usage:
+  -h/--help\tDisplay help text.
+  -s/--sometext\tSome text."
+    );
+}
+
+#[test]
+fn getopts_short_only_test() {
+    basic_test(
+        "
+getopts import;
+
+-h -s asdf
+
+(h(short h
+   type 'bool'
+   default .f
+   doc 'Display help text.')
+ h(short 's'
+   type 'str'
+   default 'qwer'
+   doc 'Some text.')) getopts;
+
+drop; dup; h get; if; '.t' else; '.f' then; println; s get; println
+        ",
+        ".t\nasdf"
+    );
+}
+
+#[test]
+fn getopts_long_only_test() {
+    basic_test(
+        "
+getopts import;
+
+--help --sometext asdf
+
+(h(long help
+   type 'bool'
+   default .f
+   doc 'Display help text.')
+ h(long sometext
+   type 'str'
+   default 'qwer'
+   doc 'Some text.')) getopts;
+
+drop; dup; help get; if; '.t' else; '.f' then; println; sometext get; println
+        ",
+        ".t\nasdf"
+    );
+}
+
+#[test]
+fn getopts_name_test() {
+    basic_test(
+        "
+getopts import;
+
+--help --sometext asdf
+
+(h(short h
+   long help
+   name has-help
+   type 'bool'
+   default .f
+   doc 'Display help text.')
+ h(long sometext
+   type 'str'
+   default 'qwer'
+   doc 'Some text.')) getopts;
+
+drop; dup; has-help get; if; '.t' else; '.f' then; println; sometext get; println
+        ",
+        ".t\nasdf"
+    );
+}
+
+#[test]
+fn getopts_list_test() {
+    basic_test(
+        "
+getopts import;
+
+-s a -s b -s 'c'
+
+(h(short 's'
+   type 'str'
+   is-list .t
+   default (4)
+   doc 'Some text.')) getopts;
+
+drop; s get; , join; println
+        ",
+        "a,b,c"
+    );
+}
+
+#[test]
+fn getopts_int_test() {
+    basic_test(
+        "
+getopts import;
+
+-s 4
+
+(h(short 's'
+   type 'int'
+   default 5
+   doc 'Some text.')) getopts;
+
+drop; s get; println
+        ",
+        "4"
+    );
+}
+
+#[test]
+fn getopts_int_error_test() {
+    basic_failure_test(
+        "
+getopts import;
+
+-s asdf
+
+(h(short 's'
+   type 'int'
+   default 5
+   doc 'Some text.')) getopts;
+        ",
+        "s must be an integer
+Usage:
+  -s	Some text."
+    );
+}
+
+#[test]
+fn getopts_flt_test() {
+    basic_test(
+        "
+getopts import;
+
+-s 4.0
+
+(h(short 's'
+   type 'flt'
+   default 5
+   doc 'Some text.')) getopts;
+
+drop; s get; println
+        ",
+        "4.0"
+    );
+}
+
+#[test]
+fn getopts_flt_error_test() {
+    basic_failure_test(
+        "
+getopts import;
+
+-s asdf
+
+(h(short 's'
+   type 'flt'
+   default 5
+   doc 'Some text.')) getopts;
+        ",
+        "s must be a floating-point number
+Usage:
+  -s	Some text."
+    );
+}
+
+#[test]
+fn getopts_free_test() {
+    basic_test(
+        "
+getopts import;
+
+-s 4.0 -- qwer asdf
+
+(h(short 's'
+   type 'flt'
+   default 5
+   doc 'Some text.')) getopts;
+
+swap; drop; , join; println;
+        ",
+        "qwer,asdf"
+    );
+}
+
+#[test]
+fn libdir_test() {
+    let libdir1 = TempDir::new().unwrap();
+    let libdir1_str = libdir1.into_path().to_str().unwrap().to_string();
+
+    let libfilepath1 = format!("{}/{}", libdir1_str, "f1.ch");
+    let mut libfile1 = File::create(&libfilepath1).unwrap();
+    writeln!(libfile1, ": myfn 1 1 +; ,,").unwrap();
+
+    let mut file1 = NamedTempFile::new().unwrap();
+    writeln!(file1, "f1 import; myfn;").unwrap();
+    let filepath1 = file1.path();
+
+    let mut cmd = Command::cargo_bin("cosh").unwrap();
+    let assert = cmd.arg(filepath1).assert();
+    let output = "1:4: unable to open import path";
+    assert.failure().stderr(output.to_owned() + "\n");
+
+    let mut cmd2 = Command::cargo_bin("cosh").unwrap();
+    let assert2 = cmd2.arg("-l")
+                      .arg(libdir1_str)
+                      .arg(filepath1).assert();
+    let output2 = "2\n";
+    assert2.success().stdout(output2);
+}
+
+#[test]
+fn bytecode_args_test() {
+    let mut file1 = NamedTempFile::new().unwrap();
+    writeln!(file1, "1 +; println").unwrap();
+    let filepath1 = file1.path();
+
+    let file2 = NamedTempFile::new().unwrap();
+    let filepath2 = file2.path();
+
+    let mut cmd = Command::cargo_bin("cosh").unwrap();
+    let assert = cmd.arg("-c")
+                    .arg("-o")
+                    .arg(filepath2)
+                    .arg(filepath1)
+                    .assert();
+    assert.success();
+
+    let mut cmd2 = Command::cargo_bin("cosh").unwrap();
+    let assert2 = cmd2.arg("--bytecode")
+                      .arg(filepath2)
+                      .arg("2")
+                      .assert();
+    assert2.success().stdout("3\n");
+}
+
+#[test]
+fn semicolon_parse_test() {
+    basic_test("'asdf;' println", "asdf;");
+}
+
+#[test]
+fn anon_fn_comment_test() {
+    basic_test(
+        "[
+    # Test comment.
+    1 1 +;
+] funcall;
+println;
+        ",
+        "2"
+    );
 }

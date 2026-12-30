@@ -41,6 +41,7 @@ cosh is a concatenative command-line shell.
     * [rpsl](#rpsl)
     * [nrtm](#nrtm)
     * [ssh-agent](#ssh-agent)
+    * [getopts](#getopts)
  * [Miscellaneous](#miscellaneous)
     * [Caveats and pitfalls](#caveats-and-pitfalls)
     * [Development](#development)
@@ -77,10 +78,11 @@ To import and use a library:
     $
 
 Libraries are searched for first within the current directory,
-followed by the compile-time `libdir` directory (which defaults to the
-`lib` directory within the install prefix) with `/cosh` appended to
-it.  The unqualified filename is checked first, followed by
-`{filename}.chc`, then `{filename}.ch`.
+followed by any directories provided by way of the `-l` flag, followed
+by the compile-time `libdir` directory (which defaults to the
+`lib/cosh` directory within the install prefix).  The unqualified
+filename is checked first, followed by `{filename}.chc`, then
+`{filename}.ch`.
 
 To run a script:
 
@@ -100,6 +102,9 @@ Scripts may accept command-line arguments:
     +;
     user@host:/$ cosh script.ch 1 1
     2
+
+See [getopts](#getopts) for more full-featured handling of
+command-line arguments.
 
 To source a script (run the script within the existing context):
 
@@ -172,9 +177,6 @@ null value:
 
 `is-callable` returns a boolean indicating whether the argument can be
 called like a function.
-
-The primitive types have value semantics, whereas the composite types
-have reference semantics.  Memory is handled via reference counting.
 
 #### Functions
 
@@ -364,13 +366,53 @@ than lists, sets, and hashes will be displayed using this syntax.
 `shift`, `take`, and `take-all` also work in the same way on lists and
 sets.  In general, any built-in form that works on a list will also
 work on a generator, and if it operates as a transformation, then its
-result will also be a generator.  `is-shiftable` is an additional type
-predicate that returns a boolean indicating whether `shift` can be
-called on the argument.
+result will also be a generator.  For the sake of consistency, these
+forms will consume elements from non-generator input in the same way
+as for generator input, too.
 
-There is also a general reification function named `r`, which will
-convert any generators in the argument value into lists, recursively,
-while leaving other values unchanged.
+`is-shiftable` is an additional type predicate that returns a boolean
+indicating whether `shift` can be called on the argument.
+
+#### Values and References
+
+The primitive types have value semantics, whereas composite types and
+generators have reference semantics.  Memory is handled via reference
+counting.
+
+As in Forth, `dup` produces a shallow copy of its argument:
+
+    $ (a b) dup; 1 take; swap; 1 take;
+    (
+	0: a
+    )
+    (
+	0: b
+    )
+
+`clone` can be used to produce a deep copy of its argument:
+
+    $ (a b) dup; clone; 1 take; swap; 1 take;
+    (
+	0: a
+    )
+    (
+	0: b
+    )
+
+`clone` does not duplicate the input in the same way as `dup`, since
+in many instances only the cloned result is needed.
+
+For converting generators into lists, there is a general reification
+function named `r`.  This works recursively, as well as leaving
+non-generators in the input unaffected.
+
+`@@` works in the same way as `@`, except that it also `clone`s the
+variable's value.  This is a common pattern where a variable has
+reference semantics but needs to be used multiple times.
+
+There are certain types for which `clone` is unable to produce a
+deep copy, such as generators over network responses.  In these cases,
+`clone` is effectively a no-op.
 
 #### Error handling
 
@@ -648,15 +690,12 @@ handle quoting of values, though.  `joinr` joins a list of strings
 together using a delimiter string, also without handling quoting of
 values.
 
-`len` returns the length of a string.  This function also works for
-sets, hashes, strings, and generators.
+`len` returns the length of a string, list, hash, or set.  The
+equivalent function for a generator is `count`, which exhausts the
+generator as a side effect.
 
-`empty` returns a boolean indicating whether the length of the string
-is zero.  This function also works for sets, hashes, strings, and
-generators.  (In the case of a generator, it will exhaust the generator
-even though that's not strictly necessary for determining whether the
-generator is empty, because having it shift a single element from the
-generator each time it is called could be confusing.)
+`empty` returns a boolean indicating whether the length of the string,
+list, hash, or set is zero.
 
 `mlist` takes an integer argument, removes that number of elements
 from the stack, and returns a list containing those elements.
@@ -954,6 +993,9 @@ primitive types:
         5: 5
     )
 
+If the input is a list, then the list will be sorted in-place, and the
+result will be a reference to the original list.
+
 `sortp` accepts an additional predicate argument, being a function
 that operates like `<=>` (i.e. -1 for less-than, 0 for equal, 1 for
 greater-than):
@@ -1220,9 +1262,15 @@ and `str` is defined for both IP objects and IP sets.
    response for that query.  The result from the call is a hash,
    including separate entries for the header, question, answer,
    authority, and additional sections from the DNS response.
+   Currently, this sends all queries via the first entry found in the
+   `dns.nameservers` list.
  - `dnsat`: takes a nameserver IP address, a DNS name, and a DNS
-   record type.  Queries the nameserver and returns a response
-   with the same format as `dns`.
+   record type.  Queries the nameserver and returns a response with
+   the same format as `dns`.
+ - `dns.nameservers`: a variable containing a list of the
+   currently-configured nameserver IP addresses, as IPv4/IPv6 objects.
+ - `dns.refresh`: refreshes the nameserver list from the system's
+   configuration.
 
  - `socket`: takes a server name/address and a port, and returns
    socket reader and socket writer objects.
@@ -1315,7 +1363,23 @@ generator.
 converts it into a function object.  Using `funcall` on the function
 object will then be quicker than using it on the original string.
 
+`style` takes a string, a foreground colour specifier, a background
+colour specifier, and a set of styles, and returns a styled string.  A
+colour specifier is a number between 0 and 255, mapping to one of the
+XTerm colours, or the name of one of the first 16 colours (e.g.
+`green`, `bright-green`).  The possible style strings are `bold`,
+`blink`, `dimmed`, `hidden`, `italic`, `underline`, `strikethrough`,
+and `reverse`.
+
 `id` is a no-op function.
+
+`getuid`, `geteuid`, and `getpwuid` operate in the same way as the
+corresponding POSIX functions.
+
+`hostname` returns the current system hostname.
+
+If `prompt` is defined as a function, the string it returns will be
+used for the prompt.
 
 `exit` takes an exit code as its single argument, and exits the
 program/shell.
@@ -1528,21 +1592,14 @@ A library for working with RPSL NRTMv3 servers.
 
 Utility functions for initialising `ssh-agent`.
 
+#### [getopts](getopts.md)
+
+Utility functions for dealing with command-line arguments in
+standalone scripts.
+
 ### Miscellaneous
 
 Comments can be added by prefixing the comment line with `#`.
-
-The `clone` form can be used to get a deep copy of certain types of
-values: lists, hashes, sets, and the generators returned by the
-`keys`, `values`, and `each` calls.  For all other value types,
-`clone` has the same effect as `dup`: this is fine in most cases, but
-it's important to be aware that `shift` on a shallow copy of a
-generator affects the original generator value as well.
-
-`@@` works in the same way as `@`, except that it also `clone`s the
-variable's value.  In conjunction with reification (via `r`), this can
-be useful when there's a need to generate, store, and refer to a value
-repeatedly, and generation of that value is time-consuming.
 
 On starting the shell for interactive use or when running a script,
 the `cosh.conf` file in the current user's configuration directory

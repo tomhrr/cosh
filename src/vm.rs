@@ -5,6 +5,8 @@ use std::collections::VecDeque;
 use std::convert::TryInto;
 use std::io::BufRead;
 use std::io::BufReader;
+use std::io::Cursor;
+use std::net::IpAddr;
 use std::ops::Index;
 use std::ops::IndexMut;
 use std::path::Path;
@@ -13,12 +15,11 @@ use std::str;
 use std::str::FromStr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::SystemTime;
 
+use hickory_resolver::system_conf::read_system_conf;
 use indexmap::IndexMap;
 use lazy_static::lazy_static;
 use regex::{Regex, RegexBuilder};
-use resolv_conf::ScopedIp;
 use sysinfo::{System, Users};
 
 use crate::chunk::{print_error, new_string_value, Chunk, GeneratorObject,
@@ -65,6 +66,8 @@ pub struct VM {
     /// Whether to print debug information to standard error while
     /// running.
     debug: bool,
+    /// The number of errors that have occurred.
+    pub error_count: i32,
     /// The stack.
     pub stack: Vec<Value>,
     /// The last stack, i.e. the (possibly partially) reified state of
@@ -77,6 +80,8 @@ pub struct VM {
     /// Whether the stack should be printed after interpretation has
     /// finished.
     print_stack: bool,
+    /// Whether errors should be printed.
+    print_errors: bool,
     /// Whether the stack is currently being printed.
     printing_stack: bool,
     /// The local variable stack.
@@ -101,14 +106,12 @@ pub struct VM {
     local_tz: chrono_tz::Tz,
     /// The UTC timezone.
     utc_tz: chrono_tz::Tz,
-    /// The library directory.
-    libdir: &'static str,
+    /// The library directories.
+    libdirs: Vec<String>,
     /// Child process details.
     child_processes: IndexMap<u32, String>,
-    /// The modification time of the nameserver file.
-    dns_mtime: SystemTime,
     /// Local nameserver addresses.
-    dns_servers: Vec<ScopedIp>,
+    dns_servers: Vec<IpAddr>,
     /// Imported libraries.
     imported: HashSet<String>
 }
@@ -150,6 +153,8 @@ lazy_static! {
         map.insert("readline", VM::opcode_readline as fn(&mut VM) -> i32);
         map.insert("read", VM::opcode_read as fn(&mut VM) -> i32);
         map.insert("println", VM::core_println as fn(&mut VM) -> i32);
+        map.insert("eprint", VM::core_eprint as fn(&mut VM) -> i32);
+        map.insert("eprintln", VM::core_eprintln as fn(&mut VM) -> i32);
         map.insert("rm", VM::core_rm as fn(&mut VM) -> i32);
         map.insert("rmf", VM::core_rmf as fn(&mut VM) -> i32);
         map.insert("rmrf", VM::core_rmrf as fn(&mut VM) -> i32);
@@ -306,8 +311,15 @@ lazy_static! {
         map.insert("source", VM::core_source as fn(&mut VM) -> i32);
         map.insert("dnsat", VM::core_dnsat as fn(&mut VM) -> i32);
         map.insert("dns", VM::core_dns as fn(&mut VM) -> i32);
+        map.insert("dns.refresh", VM::core_dns_refresh as fn(&mut VM) -> i32);
+        map.insert("dns._nameservers", VM::core_dns_nameservers as fn(&mut VM) -> i32);
         map.insert("readlink", VM::core_readlink as fn(&mut VM) -> i32);
         map.insert("nb", VM::core_nb as fn(&mut VM) -> i32);
+        map.insert("style", VM::core_style as fn(&mut VM) -> i32);
+        map.insert("getuid", VM::core_getuid as fn(&mut VM) -> i32);
+        map.insert("geteuid", VM::core_geteuid as fn(&mut VM) -> i32);
+        map.insert("getpwuid", VM::core_getpwuid as fn(&mut VM) -> i32);
+        map.insert("hostname", VM::core_hostname as fn(&mut VM) -> i32);
         map
     };
 
@@ -431,11 +443,27 @@ impl VM {
         debug: bool,
         global_functions: Rc<RefCell<HashMap<String, Rc<RefCell<Chunk>>>>>,
         global_vars: Rc<RefCell<HashMap<String, Variable>>>,
-        libdir: &'static str
+        libdirs: Vec<String>
     ) -> VM {
-        let ltz = iana_time_zone::get_timezone().unwrap();
-	let contents = std::fs::read_to_string("/etc/resolv.conf").expect("Failed to open resolv.conf");
-	let config = resolv_conf::Config::parse(&contents).unwrap();
+        let mut ltz = "UTC".to_string();
+        let ltz_res = iana_time_zone::get_timezone();
+        match ltz_res {
+            Ok(s) => {
+                ltz = s;
+            }
+            _ => {}
+        }
+
+        let mut dns_servers = Vec::new();
+        match read_system_conf() {
+            Ok((config, _)) => {
+                for ns in config.name_servers() {
+                    dns_servers.push(ns.ip);
+                }
+            }
+            Err(_) => {
+            }
+        }
 
         VM {
             debug,
@@ -443,6 +471,7 @@ impl VM {
             last_stack: Vec::new(),
             local_var_stack: Rc::new(RefCell::new(Vec::new())),
             print_stack,
+            print_errors: true,
             printing_stack: false,
             scopes: vec![global_vars],
             global_functions: global_functions,
@@ -456,12 +485,25 @@ impl VM {
             local_tz: chrono_tz::Tz::from_str(&ltz).unwrap(),
             utc_tz: chrono_tz::Tz::from_str("UTC").unwrap(),
             readline: None,
-            libdir,
+            libdirs,
             child_processes: IndexMap::new(),
-            dns_mtime: std::fs::metadata("/etc/resolv.conf").unwrap()
-                                                            .modified().unwrap(),
-            dns_servers: config.nameservers,
-            imported: HashSet::new()
+            dns_servers: dns_servers,
+            imported: HashSet::new(),
+            error_count: 0
+        }
+    }
+
+    /// Refresh the VM's DNS servers.
+    pub fn refresh_dns_servers(&mut self) {
+        self.dns_servers.clear();
+        match read_system_conf() {
+            Ok((config, _)) => {
+                for ns in config.name_servers() {
+                    self.dns_servers.push(ns.ip);
+                }
+            }
+            Err(_) => {
+            }
         }
     }
 
@@ -476,23 +518,14 @@ impl VM {
         }
     }
 
-    /// Refresh the VM's DNS servers, if necessary.
-    pub fn refresh_dns_servers_if_necessary(&mut self) {
-        let current_mtime =
-            std::fs::metadata("/etc/resolv.conf").unwrap()
-                                                 .modified().unwrap();
-        if current_mtime != self.dns_mtime {
-            self.dns_mtime = current_mtime;
-            let contents = std::fs::read_to_string("/etc/resolv.conf").expect("Failed to open resolv.conf");
-            let config = resolv_conf::Config::parse(&contents).unwrap();
-            self.dns_servers = config.nameservers;
-        }
-    }
-
     /// Takes a chunk, an instruction index, and an error message as its
     /// arguments.  Prints the error message, including filename, line number
     /// and column number elements (if applicable).
-    pub fn print_error(&self, error: &str) {
+    pub fn print_error(&mut self, error: &str) {
+        if !self.print_errors {
+            return;
+        }
+        self.error_count += 1;
         let point = self.chunk.borrow().get_point(self.i);
         let name = &self.chunk.borrow().name;
         let error_start = if name == "(main)" {
@@ -703,18 +736,27 @@ impl VM {
         let lib_str_opt: Option<&str>;
         to_str!(lib_rr, lib_str_opt);
 
+        let mut temp_stack = Vec::new();
+        std::mem::swap(&mut temp_stack, &mut self.stack);
+
         match lib_str_opt {
             Some(s) => {
                 if self.imported.contains(s) {
+                    std::mem::swap(&mut temp_stack, &mut self.stack);
                     return 1;
                 }
                 let mut path_opt = VM::find_library(".", s);
                 if path_opt.is_none() {
-                    let libdir = format!("{}/{}", self.libdir, "cosh");
-                    path_opt = VM::find_library(&libdir, s);
+                    for libdir in self.libdirs.iter() {
+                        path_opt = VM::find_library(&libdir, s);
+                        if path_opt.is_some() {
+                            break;
+                        }
+                    }
                 }
                 if path_opt.is_none() {
                     self.print_error("unable to open import path");
+                    std::mem::swap(&mut temp_stack, &mut self.stack);
                     return 0;
                 }
                 let path = path_opt.unwrap();
@@ -731,7 +773,6 @@ impl VM {
                         /* The main reason for running the chunk is so
                          * that global variables are introduced. */
                         self.run(Rc::new(RefCell::new(import_chunk)));
-                        self.stack.clear();
                     }
                     None => {
                         let file_res = std::fs::File::open(path.clone());
@@ -740,7 +781,7 @@ impl VM {
                                 let mut bufread: Box<dyn BufRead> = Box::new(BufReader::new(file));
                                 let mut vm =
                                     VM::new(true, false, Rc::new(RefCell::new(HashMap::new())),
-                                            Rc::new(RefCell::new(HashMap::new())), self.libdir);
+                                            Rc::new(RefCell::new(HashMap::new())), self.libdirs.clone());
                                 let chunk_opt = vm.interpret(&mut bufread, &path);
                                 match chunk_opt {
                                     Some(chunk) => {
@@ -750,16 +791,17 @@ impl VM {
                                             }
                                         }
                                         self.run(chunk);
-                                        self.stack.clear();
                                     }
                                     None => {
                                         self.print_error("unable to load import path");
+                                        std::mem::swap(&mut temp_stack, &mut self.stack);
                                         return 0;
                                     }
                                 }
                             }
                             Err(_) => {
                                 self.print_error("unable to open import path");
+                                std::mem::swap(&mut temp_stack, &mut self.stack);
                                 return 0;
                             }
                         }
@@ -769,9 +811,11 @@ impl VM {
             }
             _ => {
                 self.print_error("import argument must be a string");
+                std::mem::swap(&mut temp_stack, &mut self.stack);
                 return 0;
             }
         }
+        std::mem::swap(&mut temp_stack, &mut self.stack);
         1
     }
 
@@ -916,7 +960,7 @@ impl VM {
     }
 
     /// Takes a string and converts it into a regex.
-    pub fn str_to_regex(&self, s_arg: &str) -> Option<(Regex, bool)> {
+    pub fn str_to_regex(&mut self, s_arg: &str) -> Option<(Regex, bool)> {
         let mut global = false;
         let mut s: &str = s_arg;
         let mut s_replacement: String;
@@ -1367,8 +1411,13 @@ impl VM {
                             if self.debug {
                                 eprintln!("  > Got integer from stack: {}", *n1);
                             }
-                            *n1 += n;
-                            done = true;
+                            match n1.checked_add(n) {
+                                Some(n3) => {
+                                    *n1 = n3;
+                                    done = true;
+                                }
+                                _ => {}
+                            }
                         } else {
                             if self.debug {
                                 eprintln!("  > Did not find integer on stack");
@@ -1423,8 +1472,13 @@ impl VM {
                             if self.debug {
                                 eprintln!("  > Got integer from stack: {}", *n1);
                             }
-                            *n1 -= n;
-                            done = true;
+                            match n1.checked_sub(n) {
+                                Some(n3) => {
+                                    *n1 = n3;
+                                    done = true;
+                                }
+                                _ => {}
+                            }
                         } else {
                             if self.debug {
                                 eprintln!("  > Did not find integer on stack");
@@ -1479,8 +1533,13 @@ impl VM {
                             if self.debug {
                                 eprintln!("  > Got integer from stack: {}", *n1);
                             }
-                            *n1 *= n;
-                            done = true;
+                            match n1.checked_mul(n) {
+                                Some(n3) => {
+                                    *n1 = n3;
+                                    done = true;
+                                }
+                                _ => {}
+                            }
                         } else {
                             if self.debug {
                                 eprintln!("  > Did not find integer on stack");
@@ -1535,8 +1594,13 @@ impl VM {
                             if self.debug {
                                 eprintln!("  > Got integer from stack: {}", *n1);
                             }
-                            *n1 /= n;
-                            done = true;
+                            match n1.checked_div(n) {
+                                Some(n3) => {
+                                    *n1 = n3;
+                                    done = true;
+                                }
+                                _ => {}
+                            }
                         } else {
                             if self.debug {
                                 eprintln!("  > Did not find integer on stack");
@@ -2486,6 +2550,7 @@ impl VM {
         };
         let chunk_opt = compiler.compile(fh, name);
         if chunk_opt.is_none() {
+            self.error_count += 1;
             return None;
         }
         let chunk = Rc::new(RefCell::new(chunk_opt.unwrap()));
@@ -2495,5 +2560,24 @@ impl VM {
             self.stack.clear();
         }
         Some(chunk)
+    }
+
+    pub fn get_prompt(&mut self, cwd: &str) -> String {
+        let mut bufread: Box<dyn BufRead> = Box::new(Cursor::new("prompt;"));
+        self.print_stack = false;
+        self.print_errors = false;
+        self.interpret_with_mode(&mut bufread, "(main)", true);
+        self.print_stack = true;
+        self.print_errors = true;
+        if !self.stack.is_empty() {
+	    let prompt_rr = self.stack.pop().unwrap();
+            let prompt_opt: Option<&str>;
+            to_str!(prompt_rr, prompt_opt);
+
+            if let Some(s) = prompt_opt {
+                return s.to_string();
+            }
+        }
+        return format!("{}$ ", cwd.to_string());
     }
 }

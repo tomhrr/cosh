@@ -89,7 +89,7 @@ impl VM {
     }
 
     /// Adds the length of the topmost element onto the stack.
-    /// Supports lists, hashes, sets, strings, and generators.
+    /// Supports lists, hashes, sets, and strings.
     pub fn core_len(&mut self) -> i32 {
         if self.stack.is_empty() {
             self.print_error("len requires one argument");
@@ -118,27 +118,10 @@ impl VM {
                 self.stack.push(Value::Int(len as i32));
                 return 1;
             }
-            _ => {}
-        }
-
-        self.stack.push(lst_rr);
-        let mut len = 0;
-        loop {
-            let dup_res = self.opcode_dup();
-            if dup_res == 0 {
+            _ => {
+                self.print_error("len requires list/hash/set/string");
                 return 0;
             }
-            let shift_res = self.opcode_shift();
-            if shift_res == 0 {
-                return 0;
-            }
-            let value_rr = self.stack.pop().unwrap();
-            if let Value::Null = value_rr {
-                self.stack.pop();
-                self.stack.push(Value::Int(len));
-                return 1;
-            }
-            len += 1;
         }
     }
 
@@ -172,27 +155,10 @@ impl VM {
                 self.stack.push(Value::Bool(len == 0));
                 return 1;
             }
-            _ => {}
-        }
-
-        self.stack.push(lst_rr);
-        let mut len = 0;
-        loop {
-            let dup_res = self.opcode_dup();
-            if dup_res == 0 {
+            _ => {
+                self.print_error("empty requires list/hash/set/string");
                 return 0;
             }
-            let shift_res = self.opcode_shift();
-            if shift_res == 0 {
-                return 0;
-            }
-            let value_rr = self.stack.pop().unwrap();
-            if let Value::Null = value_rr {
-                self.stack.pop();
-                self.stack.push(Value::Bool(len == 0));
-                return 1;
-            }
-            len += 1;
         }
     }
 

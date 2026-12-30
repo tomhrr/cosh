@@ -993,6 +993,9 @@ primitive types:
         5: 5
     )
 
+If the input is a list, then the list will be sorted in-place, and the
+result will be a reference to the original list.
+
 `sortp` accepts an additional predicate argument, being a function
 that operates like `<=>` (i.e. -1 for less-than, 0 for equal, 1 for
 greater-than):

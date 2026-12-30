@@ -144,3 +144,94 @@ println;
         "unknown"
     );
 }
+
+#[test]
+fn av_unknown_test() {
+    basic_test("
+rpkiv import;
+(1 2 3)
+h()
+_rpkiv.av;
+println;
+        ",
+        "unknown"
+    );
+}
+
+#[test]
+fn av_valid_downstream_noupramp_test() {
+    basic_test("
+rpkiv import;
+(1 2 3)
+h(1 s(2) 2 s(3))
+_rpkiv.av;
+println;
+        ",
+        "valid"
+    );
+}
+
+#[test]
+fn av_valid_downstream_hasupramp_test() {
+    basic_test("
+rpkiv import;
+(1 2 3)
+h(1 s(2) 3 s(2))
+_rpkiv.av;
+println;
+        ",
+        "valid"
+    );
+}
+
+#[test]
+fn av_unknown_downstream_test() {
+    basic_test("
+rpkiv import;
+(1 2 3 4 5)
+h(1 s(2) 3 s(2 4) 5 s(4))
+_rpkiv.av;
+println;
+        ",
+        "unknown"
+    );
+}
+
+#[test]
+fn av_invalid_downstream_test() {
+    basic_test("
+rpkiv import;
+(1 2 3 4 5)
+h(1 s(2) 2 s(0) 3 s(2 4) 4 s(0) 5 s(4))
+_rpkiv.av;
+println;
+        ",
+        "invalid"
+    );
+}
+
+#[test]
+fn av_valid_upstream_test() {
+    basic_test("
+rpkiv import;
+(1 2 3)
+h(2 s(1) 3 s(2))
+_rpkiv.av;
+println;
+        ",
+        "valid"
+    );
+}
+
+#[test]
+fn av_unknown_upstream_test() {
+    basic_test("
+rpkiv import;
+(1 2 3)
+h(2 s(1))
+_rpkiv.av;
+println;
+        ",
+        "unknown"
+    );
+}

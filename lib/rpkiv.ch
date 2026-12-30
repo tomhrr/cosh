@@ -194,13 +194,13 @@
 : _rpkiv.aspa-hop-check
     s var!; f var!; ah var!;
     ah @; f @; exists; not; if;
-        0
+        no-attestation
     else;
         ah @; f @; get;
         s @; exists; if;
-            1
+            provider
         else;
-            2
+            not-provider
         then;
     then;
     ,,
@@ -215,13 +215,13 @@
     as-path @; r; clone; len; apl var!;
 
     apl @; 0 =; if;
-        0
+        invalid
     else; max-up-ramp @; apl @; <; if;
-        0
+        invalid
     else; min-up-ramp @; apl @; <; if;
-        1
+        unknown
     else;
-        2
+        valid
     then; then; then;
     ,,
 
@@ -235,20 +235,24 @@
     as-path @; r; clone; len; apl var!;
 
     apl @; 0 =; if;
-        0
+        invalid
     else; max-up-ramp @; max-down-ramp @; +; apl @; <; if;
-        0
+        invalid
     else; min-up-ramp @; min-down-ramp @; +; apl @; <; if;
-        1
+        unknown
     else;
-        2
+        valid
     then; then; then;
     ,,
 
 : rpkiv.av
-    name var!;
+    _rpkiv.aspas-hash;
+    _rpkiv.av;
+    ,,
+
+: _rpkiv.av
+    ah var!;
     as-path var!;
-    name @; _rpkiv.aspas-hash; ah var!;
 
     0 last-asn var!;
     as-path @; reverse;
@@ -271,7 +275,7 @@
         final-as-path @; index @; get;
         final-as-path @; index @; 1 +; get;
         _rpkiv.aspa-hop-check;
-        2 =; if;
+        not-provider =; if;
             index @; 1 +; max-up-ramp !;
             leave;
         then;
@@ -288,7 +292,7 @@
         final-as-path @; index @; get;
         final-as-path @; index @; 1 +; get;
         _rpkiv.aspa-hop-check;
-        1 =; not; if;
+        provider =; not; if;
             index @; 1 +; min-up-ramp !;
             leave;
         then;
@@ -305,7 +309,7 @@
         final-as-path @; index @; get;
         final-as-path @; index @; 1 -; get;
         _rpkiv.aspa-hop-check;
-        2 =; if;
+        not-provider =; if;
             apl @; index @; 1 +; -; 1 +; max-down-ramp !;
             leave;
         then;
@@ -322,7 +326,7 @@
         final-as-path @; index @; get;
         final-as-path @; index @; 1 -; get;
         _rpkiv.aspa-hop-check;
-        1 =; not; if;
+        provider =; not; if;
             apl @; index @; 1 +; -; 1 +; min-down-ramp !;
             leave;
         then;
@@ -342,7 +346,7 @@
     dup; is-null; if;
         drop;
         _rpkiv.aspa-downstream;
-    else; as-path @; 1 get; exists; if;
+    else; as-path @; 1 get; exists; not; if;
         _rpkiv.aspa-upstream;
     else;
         _rpkiv.aspa-downstream;

@@ -2597,7 +2597,7 @@ getopts import;
  h(short 's' long sometext
    type 'str'
    default 'qwer'
-   doc 'Some text.')) getopts._usage-text; println;
+   doc 'Some text.')) _getopts.usage-text; println;
         ",
         "Usage:
   -h/--help\tDisplay help text.

@@ -97,6 +97,20 @@ validators.
       arguments, and returns the origin validation status for that
       announcement ('valid', 'invalid', or 'unknown').
 
+ - `rpkiv.aspas`
+    - Takes an instance name, and returns the ASPAs for the instance
+      as a list, where each list element is a list containing the
+      customer ASN and a list of provider ASNs.
+
+ - `rpkiv.av`
+    - Takes an AS path as a list of numbers and an instance name as
+      its arguments, and returns the ASPA validation status for an
+      announcement having that path ('valid', 'invalid', or
+      'unknown').  The list is ordered from recipient ASN to origin
+      ASN.  If the recipient ASN has an ASPA, and the next ASN in the
+      list is not a provider for the recipient ASN, then the upstream
+      algorithm is used.  Otherwise, the downstream algorithm is used.
+
 ### `rpki-client`-specific functions
 
  - `rpkiv.file`

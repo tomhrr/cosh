@@ -164,13 +164,17 @@
     ,,
 
 : rpkiv.rov
-    name var; name !;
-    asn var; asn !;
+    rpkiv.vrps;
+    _rpkiv.rov;
+    ,,
+
+: _rpkiv.rov
+    vrps var!;
+    asn var!;
     pfx var; ips; pfx !;
     pfx @; 0 get; ip.len; pfl var; pfl !;
 
-    name @;
-    rpkiv.vrps;
+    vrps @;
     [1 get; ips; dup; pfx @; union; =] grep; r;
     dup; len; 0 =; if;
         drop;

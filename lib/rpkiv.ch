@@ -36,6 +36,73 @@
         {./rpki-validator --version}/oe; shift; chomp;
         .*?\s+ '' s;
         1 mlist; version f>;
+        ./version f<; shift; . split; va var!;
+
+        .f enable-aspa var!;
+        va @; 0 get; 0 =; if;
+            va @; 1 get; 13 >=; if;
+                va @; 1 get; 16 <; if;
+                    .t enable-aspa !;
+                then;
+            then;
+        then;
+
+        .t to-logfile var!;
+        va @; 0 get; 0 =; if;
+            va @; 1 get; 16 <; if;
+                .f to-logfile !;
+            then;
+        then;
+
+        "exceptions = []
+strict = true
+stale = \"reject\"
+unsafe-vrps = \"accept\"
+unknown-objects = \"warn\"
+allow-dubious-hosts = false
+disable-rsync = false
+rsync-command = \"rsync\"
+rsync-timeout = 300
+disable-rrdp = false
+rrdp-fallback = \"stale\"
+rrdp-fallback-time = 3600
+rrdp-max-delta-count = 100
+rrdp-max-delta-list-len = 500
+rrdp-timeout = 600
+rrdp-read-timeout = 10
+rrdp-tcp-keepalive = 60
+rrdp-root-certs = []
+rrdp-proxies = []
+max-object-size = 20000000
+max-ca-depth = 32
+enable-bgpsec = true
+dirty = false
+validation-threads = 4
+refresh = 600
+retry = 600
+expire = 7200
+history-size = 10
+rtr-tcp-keepalive = 60
+rtr-client-metrics = false
+log = \"file\"
+log-file = \"log-file\"
+log-level = \"warn\"
+"
+
+        enable-aspa @; if;
+            "enable-aspa = true\n" ++;
+        then;
+
+        to-logfile @; if;
+            "repository-log = \"file\"\nrepository-log-file = \"repository-log-file\"\nrepository-log-level = \"warn\"\n" ++;
+        then;
+
+        state-dir @; "/cache" ++;
+        "repository-dir = \"{}\"" fmt;
+        ++;
+        1 mlist;
+        state-dir @; "/config" ++; f>;
+
     then; then; then;
 
     cwd @; cd;
@@ -89,25 +156,27 @@
     cwd; cwd var; cwd !;
     _rpkiv.gsd; swap; ++; cd;
 
-    .f enable-aspa var!;
-    ./version f<; shift; . split; va var!;
-    va @; 0 get; 0 =; if;
-        va @; 1 get; 13 >=; if;
-            va @; 1 get; 16 <; if;
-                .t enable-aspa !;
-            then;
-        then;
-    then;
-    "" extra var!;
-    enable-aspa @; if;
-        "--enable-aspa" extra !;
-    then;
+    log-file rmf;
+    repository-log-file rmf;
 
-    extra @; "./rpki-validator --no-rir-tals --extra-tals-dir ./tals -r ./cache {} vrps -o output/json -f json"
+    "./rpki-validator -v -v -v --no-rir-tals --extra-tals-dir ./tals -c ./config vrps -o output/json -f json"
     cmd/c;
     r; dup; clone;
     [0 get; 1 =] grep; [1 get] map; last-stdout f>;
-    [0 get; 2 =] grep; [1 get] map; last-stderr f>;
+    [0 get; 2 =] grep; [1 get] map;
+        log-file is-file; if;
+            log-file f<;
+        else;
+            ()
+        then;
+        repository-log-file is-file; if;
+            repository-log-file f<;
+        else;
+            ()
+        then;
+        3 mlist;
+        flatten;
+        last-stderr f>;
 
     output/json f<; from-json;
     dup; dup; aspas exists; if;
